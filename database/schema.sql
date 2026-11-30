@@ -2,7 +2,7 @@
 -- Sistema de Rondas - Esquema de base de datos (MySQL 8+)
 -- ---------------------------------------------------------------------------
 -- Este script es equivalente al esquema generado por Alembic
--- (backend/alembic/versions/0001_initial_schema.py a 0006_nullable_checkpoint_fields.py)
+-- (backend/alembic/versions/0001_initial_schema.py a 0007_tasks.py)
 -- y por los modelos SQLAlchemy. Úselo solo si prefiere inicializar la base de
 -- datos por SQL.
 --
@@ -176,6 +176,68 @@ CREATE TABLE IF NOT EXISTS `round_logs` (
         FOREIGN KEY (`round_id`) REFERENCES `rounds` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_round_logs_checkpoint_id_checkpoints`
         FOREIGN KEY (`checkpoint_id`) REFERENCES `checkpoints` (`id`) ON DELETE SET NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------------
+-- Tareas de vigilancia
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `tasks` (
+    `id`            INT          NOT NULL AUTO_INCREMENT,
+    `company_id`    INT          NOT NULL,
+    `guard_id`      INT          NULL,
+    `title`         VARCHAR(150) NOT NULL,
+    `description`   TEXT         NULL,
+    `task_type`     ENUM('MANUAL', 'ROUTINE') NOT NULL DEFAULT 'MANUAL',
+    `is_recurring`  TINYINT(1)   NOT NULL DEFAULT 1,
+    `days_of_week`  VARCHAR(20)  NULL,
+    `specific_date` DATE         NULL,
+    `due_time`      TIME         NULL,
+    `is_active`     TINYINT(1)   NOT NULL DEFAULT 1,
+    `created_by_id` INT          NULL,
+    `created_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `updated_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP
+                                 ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `ix_tasks_company_id` (`company_id`),
+    KEY `ix_tasks_guard_id` (`guard_id`),
+    KEY `ix_tasks_specific_date` (`specific_date`),
+    KEY `ix_tasks_is_active` (`is_active`),
+    CONSTRAINT `fk_tasks_company_id_companies`
+        FOREIGN KEY (`company_id`) REFERENCES `companies` (`id`) ON DELETE RESTRICT,
+    CONSTRAINT `fk_tasks_guard_id_users`
+        FOREIGN KEY (`guard_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_tasks_created_by_id_users`
+        FOREIGN KEY (`created_by_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------------
+-- Ejecuciones diarias de las tareas
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `task_executions` (
+    `id`              INT      NOT NULL AUTO_INCREMENT,
+    `task_id`         INT      NOT NULL,
+    `execution_date`  DATE     NOT NULL,
+    `due_at`          DATETIME NOT NULL,
+    `status` ENUM('PENDING', 'COMPLETED', 'NOT_COMPLETED')
+                      NOT NULL DEFAULT 'PENDING',
+    `completed_by_id` INT      NULL,
+    `completed_at`    DATETIME NULL,
+    `modified_by_id`  INT      NULL,
+    `modified_at`     DATETIME NULL,
+    `supervisor_note` TEXT     NULL,
+    `created_at`      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_task_executions_task_date` (`task_id`, `execution_date`),
+    KEY `ix_task_executions_task_id` (`task_id`),
+    KEY `ix_task_executions_execution_date` (`execution_date`),
+    KEY `ix_task_executions_due_at` (`due_at`),
+    KEY `ix_task_executions_status` (`status`),
+    CONSTRAINT `fk_task_executions_task_id_tasks`
+        FOREIGN KEY (`task_id`) REFERENCES `tasks` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_task_executions_completed_by_id_users`
+        FOREIGN KEY (`completed_by_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_task_executions_modified_by_id_users`
+        FOREIGN KEY (`modified_by_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
 
 -- ---------------------------------------------------------------------------

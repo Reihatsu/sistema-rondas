@@ -14,9 +14,12 @@ from app.models.enums import (
     RoundCheckpointStatus,
     RoundLogStatus,
     RoundStatus,
+    TaskExecutionStatus,
+    TaskType,
     UserRole,
 )
 from app.models.round import Round, RoundLog
+from app.models.task import Task, TaskExecution
 from app.models.user import User
 
 __all__ = [
@@ -29,6 +32,10 @@ __all__ = [
     "RoundLog",
     "RoundLogStatus",
     "RoundStatus",
+    "Task",
+    "TaskExecution",
+    "TaskExecutionStatus",
+    "TaskType",
     "User",
     "UserRole",
     "supervisor_guards",

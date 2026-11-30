@@ -83,3 +83,37 @@ export function secondsUntil(value: string | null | undefined): number | null {
 
   return Math.max(0, Math.floor((date.getTime() - Date.now()) / 1000));
 }
+
+/** Fecha local en formato `aaaa-mm-dd` (el que espera la API). */
+export function toIsoDate(date: Date): string {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+/** Fecha de hoy en formato `aaaa-mm-dd` (hora local del dispositivo). */
+export function todayIsoDate(): string {
+  return toIsoDate(new Date());
+}
+
+/**
+ * Fecha `dd/mm/aaaa` a partir de un ISO o de un `aaaa-mm-dd`.
+ *
+ * Se lee el texto sin construir un `Date` para que una fecha sin hora no se
+ * desplace de día al interpretarse como UTC.
+ */
+export function formatPlainDate(value: string | null | undefined): string {
+  if (!value) {
+    return '';
+  }
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+
+  if (!match) {
+    return '';
+  }
+
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+

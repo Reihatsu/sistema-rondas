@@ -50,6 +50,7 @@ src/
 │   ├── types.ts    # Tipos alineados con los esquemas Pydantic del backend
 │   ├── auth.ts     # POST /auth/login, GET /auth/me
 │   ├── checkpoints.ts
+│   ├── tasks.ts    # Parte diario de tareas y marcado de cumplimiento
 │   └── rounds.ts   # Rondas, ciclo de vida, historial y check-in
 ├── app/            # Rutas de Expo Router (solo archivos de ruta)
 │   ├── _layout.tsx # Providers: AuthProvider + ThemeProvider + AppNavigator
@@ -59,13 +60,14 @@ src/
 │       ├── index.tsx    # Inicio
 │       ├── rondas.tsx   # Ronda activa: cronómetro, acciones y checkpoints
 │       ├── historial.tsx # Rondas pasadas y pausadas
+│       ├── tareas.tsx    # Parte diario de tareas de vigilancia
 │       └── scan.tsx     # Escáner QR/NFC (modal)
 ├── components/     # ThemedText, ThemedView, RoundTimer, OfflineQueueBanner, CompanyPicker, ...
 ├── constants/      # Tema y espaciados
 ├── context/        # AuthContext (sesión JWT)
 ├── hooks/          # useTheme y useOfflineQueue
 ├── navigation/     # AppNavigator (rutas protegidas)
-├── screens/        # Login, Home, Rondas, Historial y QRScanner (QR/NFC)
+├── screens/        # Login, Home, Rondas, Historial, Tareas y QRScanner (QR/NFC)
 ├── services/       # storage, location, nfc, nfcUid, offlineQueue y checkpointCache
 └── utils/          # datetime.ts (cronómetro y fechas)
 ```
@@ -250,6 +252,29 @@ problema reaparece en un APK release, comprobar que
 - La validación GPS requiere un dispositivo o un emulador con ubicación
   simulada. La vista web puede abrir la cámara, pero el permiso y la posición
   dependen del navegador (y de HTTPS o `localhost`); el NFC no funciona en web.
+
+## Tareas de vigilancia (parte diario)
+
+La tarjeta **Tareas de vigilancia** del inicio abre `/tareas`, disponible para
+los cuatro roles; el panel web es donde se programan las tareas.
+
+- `GET /tasks/daily?date=aaaa-mm-dd` es el parte del día. Al consultarlo el
+  backend genera las ejecuciones que falten, marca como `NOT_COMPLETED` las que
+  vencieron y devuelve la lista ordenada por hora límite (`due_at`, en UTC y
+  mostrada en hora local). Sin `date` usa el día actual del servidor.
+- `GUARD` ve su propio parte (tareas asignadas a él y las que no tienen guardia
+  concreto); `SUPERVISOR`, `ADMIN` y `COMPANY_USER` ven el de sus empresas.
+- `POST /tasks/executions/{id}/complete` es el botón **Completar tarea**, visible
+  solo en las pendientes y para `ADMIN`, `SUPERVISOR` y `GUARD`. El backend
+  registra al usuario y la hora, y rechaza la acción si la tarea ya venció: en
+  ese caso la app recarga el parte y la muestra bloqueada en rojo.
+- Las ejecuciones `NOT_COMPLETED` no se pueden completar desde el móvil: solo
+  supervisión puede corregirlas (`PATCH /tasks/executions/{id}` con
+  `supervisor_note`). La tarjeta muestra la nota de supervisión cuando existe.
+- La pantalla permite moverse entre días (‹ ›), volver a **Hoy**, filtrar por
+  estado, ver el resumen de la jornada y actualizar con gesto de arrastre. Se
+  recarga al volver a la pantalla, así que una tarea vencida aparece bloqueada
+  sin necesidad de refrescar a mano.
 
 ## Scripts
 

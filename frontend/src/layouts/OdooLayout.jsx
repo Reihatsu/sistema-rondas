@@ -3,6 +3,7 @@ import {
   Building2,
   ChevronRight,
   ClipboardList,
+  ListChecks,
   LogOut,
   MapPin,
   Menu,
@@ -34,6 +35,12 @@ const NAV_ITEMS = [
     to: "/rondas",
     label: "Rondas",
     icon: ClipboardList,
+    roles: ["ADMIN", "SUPERVISOR", "COMPANY_USER", "GUARD"],
+  },
+  {
+    to: "/tareas",
+    label: "Tareas",
+    icon: ListChecks,
     roles: ["ADMIN", "SUPERVISOR", "COMPANY_USER", "GUARD"],
   },
   {

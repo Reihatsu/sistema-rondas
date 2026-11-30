@@ -20,6 +20,13 @@ from app.schemas.round import (
     RoundStatusCount,
     RoundSummary,
 )
+from app.schemas.task import (
+    TaskCreate,
+    TaskExecutionRead,
+    TaskExecutionUpdate,
+    TaskRead,
+    TaskUpdate,
+)
 from app.schemas.user import (
     UserCompaniesUpdate,
     UserCreate,
@@ -45,6 +52,11 @@ __all__ = [
     "RoundRead",
     "RoundStatusCount",
     "RoundSummary",
+    "TaskCreate",
+    "TaskExecutionRead",
+    "TaskExecutionUpdate",
+    "TaskRead",
+    "TaskUpdate",
     "TokenResponse",
     "UserCompaniesUpdate",
     "UserCreate",

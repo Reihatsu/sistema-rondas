@@ -8,6 +8,7 @@ import Companies from "./pages/Companies";
 import CompanyRounds from "./pages/CompanyRounds";
 import Login from "./pages/Login";
 import SupervisorView from "./pages/SupervisorView";
+import Tasks from "./pages/Tasks";
 import Users from "./pages/Users";
 import { homeForRole } from "./utils/format";
 
@@ -66,6 +67,14 @@ export default function App() {
           element={
             <ProtectedRoute roles={["ADMIN", "SUPERVISOR", "COMPANY_USER", "GUARD"]}>
               <CompanyRounds />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="tareas"
+          element={
+            <ProtectedRoute roles={["ADMIN", "SUPERVISOR", "COMPANY_USER", "GUARD"]}>
+              <Tasks />
             </ProtectedRoute>
           }
         />

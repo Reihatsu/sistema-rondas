@@ -192,6 +192,7 @@ se protegen por rol:
 | `/guardias` | `SUPERVISOR` | Guardias asignados, agrupados por empresa |
 | `/puntos-control` | `ADMIN`, `SUPERVISOR`, `COMPANY_USER` | Puntos QR/NFC: CRUD para ADMIN/SUPERVISOR y consulta/QR para COMPANY_USER |
 | `/rondas` | Todos | Rondas con filtros, badges, checkpoints NFC y comentarios |
+| `/tareas` | Todos | Tareas de vigilancia: programación (ADMIN/SUPERVISOR) y cumplimiento diario |
 
 El botón **Agregar comentario** usa `POST /api/v1/rounds/{id}/comments`; el
 comentario se anexa a las observaciones con autor y fecha/hora.
@@ -226,13 +227,14 @@ imprimirlo; la baja es lógica (`is_active = false`) para conservar el históric
 
 | Rol | Acceso |
 | --- | --- |
-| `ADMIN` | Todo: empresas, usuarios, asignaciones, puntos de control y todas las rondas |
-| `SUPERVISOR` | Sus guardias, puntos de control (lectura/escritura) y rondas de sus empresas asignadas |
-| `GUARD` | Sus propias rondas, checkpoints de la ronda y marcación QR (validación GPS) o NFC (etiqueta física) |
-| `COMPANY_USER` | Rondas y puntos de control (solo lectura) de las empresas que tiene asignadas |
+| `ADMIN` | Todo: empresas, usuarios, asignaciones, puntos de control, tareas de vigilancia y todas las rondas |
+| `SUPERVISOR` | Sus guardias, puntos de control (lectura/escritura), tareas de sus empresas y rondas de sus empresas asignadas |
+| `GUARD` | Sus propias rondas, checkpoints de la ronda, marcación QR (validación GPS) o NFC (etiqueta física) y su parte diario de tareas |
+| `COMPANY_USER` | Rondas, puntos de control y tareas (solo lectura) de las empresas que tiene asignadas |
 
 Las reglas se aplican en el backend (`app/api/v1/rounds.py`, `users.py`,
-`companies.py`, `checkpoints.py`); la interfaz oculta las acciones no permitidas.
+`companies.py`, `checkpoints.py`, `tasks.py`); la interfaz oculta las acciones
+no permitidas.
 
 ## 6. Endpoints principales
 
@@ -256,6 +258,10 @@ Las reglas se aplican en el backend (`app/api/v1/rounds.py`, `users.py`,
 - `POST /api/v1/rounds/{id}/pause` (`{comment}` obligatorio),
   `POST /api/v1/rounds/{id}/resume`, `POST /api/v1/rounds/{id}/cancel`
   (`{reason}` obligatorio)
+- `GET|POST /api/v1/tasks`, `GET|PATCH|DELETE /api/v1/tasks/{id}`,
+  `GET /api/v1/tasks/daily` (genera el parte del día y vence las pendientes),
+  `POST /api/v1/tasks/executions/{id}/complete`,
+  `PATCH /api/v1/tasks/executions/{id}` (corrección con `supervisor_note`)
 - `GET /health`
 
 ### Ciclo de vida de las rondas

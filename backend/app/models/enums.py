@@ -52,6 +52,31 @@ class RoundCheckpointStatus(str, enum.Enum):
     COMPLETED = "COMPLETED"
 
 
+class TaskType(str, enum.Enum):
+    """Naturaleza de una tarea de vigilancia.
+
+    * ``MANUAL``: encargo puntual creado por un supervisor o administrador.
+    * ``ROUTINE``: trabajo habitual del puesto (rondas internas, revisión de
+      cámaras, apertura/cierre de accesos…).
+    """
+
+    MANUAL = "MANUAL"
+    ROUTINE = "ROUTINE"
+
+
+class TaskExecutionStatus(str, enum.Enum):
+    """Estado de la ejecución diaria de una tarea.
+
+    ``NOT_COMPLETED`` lo asigna el sistema cuando vence la hora límite sin que
+    el guardia la complete. A partir de ese momento la tarea queda bloqueada y
+    solo un supervisor o administrador puede corregirla con una nota.
+    """
+
+    PENDING = "PENDING"
+    COMPLETED = "COMPLETED"
+    NOT_COMPLETED = "NOT_COMPLETED"
+
+
 def sa_enum(enum_class: type[enum.Enum], name: str) -> SAEnum:
     """Crea una columna ``Enum`` que persiste los *valores* del Enum.
 
@@ -71,3 +96,5 @@ user_role_type = sa_enum(UserRole, "user_role")
 point_type_type = sa_enum(PointType, "point_type")
 round_status_type = sa_enum(RoundStatus, "round_status")
 round_log_status_type = sa_enum(RoundLogStatus, "round_log_status")
+task_type_type = sa_enum(TaskType, "task_type")
+task_execution_status_type = sa_enum(TaskExecutionStatus, "task_execution_status")

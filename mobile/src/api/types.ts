@@ -209,3 +209,54 @@ export interface CheckInResult {
   remaining_checkpoints: number;
   round_elapsed_seconds: number;
 }
+
+/** Naturaleza de una tarea de vigilancia (`TaskType` en el backend). */
+export type TaskType = 'MANUAL' | 'ROUTINE';
+
+/**
+ * Estado de la ejecución diaria de una tarea (`TaskExecutionStatus`).
+ *
+ * `NOT_COMPLETED` lo asigna el sistema al vencer la hora límite sin completar;
+ * desde ese momento solo supervisión puede corregirla con una nota.
+ */
+export type TaskExecutionStatus = 'PENDING' | 'COMPLETED' | 'NOT_COMPLETED';
+
+/** Tarea de vigilancia (`TaskRead` en el backend). */
+export interface Task {
+  id: number;
+  company_id: number;
+  guard_id: number | null;
+  title: string;
+  description: string | null;
+  task_type: TaskType;
+  is_recurring: boolean;
+  /** Días ISO (1 = lunes … 7 = domingo) en tareas recurrentes. */
+  days_of_week: number[] | null;
+  specific_date: string | null;
+  /** Hora límite en UTC (`HH:MM:SS`); `null` = final del día. */
+  due_time: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  company: CompanySummary | null;
+  guard: UserSummary | null;
+}
+
+/** Ejecución diaria de una tarea (`TaskExecutionRead` en el backend). */
+export interface TaskExecution {
+  id: number;
+  task_id: number;
+  /** Fecha del parte (`aaaa-mm-dd`). */
+  execution_date: string;
+  due_at: string;
+  status: TaskExecutionStatus;
+  completed_by_id: number | null;
+  completed_at: string | null;
+  modified_by_id: number | null;
+  modified_at: string | null;
+  supervisor_note: string | null;
+  created_at: string;
+  completed_by: UserSummary | null;
+  modified_by: UserSummary | null;
+  task: Task;
+}

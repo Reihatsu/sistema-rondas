@@ -386,6 +386,29 @@ export default function HomeScreen() {
             </Pressable>
           )}
 
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Abrir las tareas de vigilancia del día"
+            onPress={() => {
+              router.push('/tareas' as Href);
+            }}
+            style={({ pressed }) => [
+              styles.secondaryAction,
+              {
+                borderColor: theme.backgroundSelected,
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}>
+            <View style={styles.primaryActionBody}>
+              <ThemedText type="smallBold">Tareas de vigilancia</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Consulte el parte del día, marque las tareas cumplidas y revise
+                las que quedaron sin completar.
+              </ThemedText>
+            </View>
+            <ThemedText style={styles.secondaryActionArrow}>›</ThemedText>
+          </Pressable>
+
           <ThemedView type="backgroundElement" style={styles.card}>
             <ThemedText type="smallBold">Cuenta</ThemedText>
             <InfoRow label="Nombre" value={displayName} />
