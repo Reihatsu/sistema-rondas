@@ -38,10 +38,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { getErrorMessage } from '@/api/client';
 import { checkIn, getActiveRound, listRoundCheckpoints } from '@/api/rounds';
 import type { CheckInResult } from '@/api/types';
+import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Spacing } from '@/constants/theme';
+import { Radii, Shadows, Spacing, type ThemeColor } from '@/constants/theme';
 import { useOfflineQueue } from '@/hooks/use-offline-queue';
+import { useTheme } from '@/hooks/use-theme';
 import {
   cacheRoundCheckpoints,
   getCachedRoundCheckpoints,
@@ -56,12 +58,18 @@ import { canonicalNfcUid } from '@/services/nfcUid';
 import { isNetworkRequestError } from '@/services/offlineQueue';
 import { formatClock } from '@/utils/datetime';
 
-const ACCENT = '#208AEF';
-const SUCCESS = '#1E7F4F';
-const DANGER = '#D93025';
-const WARNING = '#B26A00';
-
 type Phase = 'scanning' | 'locating' | 'sending' | 'success' | 'error' | 'queued';
+type ResultVariant = 'success' | 'error' | 'queued';
+
+/** Tono de cada desenlace en la tarjeta de resultado. */
+const RESULT_TONES: Record<
+  ResultVariant,
+  { bg: ThemeColor; fg: ThemeColor; glyph: string }
+> = {
+  success: { bg: 'successSoft', fg: 'success', glyph: '✓' },
+  queued: { bg: 'warningSoft', fg: 'warning', glyph: '⟳' },
+  error: { bg: 'dangerSoft', fg: 'danger', glyph: '!' },
+};
 
 /** Identificador leído del punto: el código QR impreso. */
 interface CheckpointIdentifier {
@@ -118,28 +126,35 @@ function ResultOverlay({
   message,
   children,
 }: {
-  variant: 'success' | 'error' | 'queued';
+  variant: ResultVariant;
   title: string;
   message: string;
   children: ReactNode;
 }) {
-  const isSuccess = variant === 'success';
-  const isQueued = variant === 'queued';
-  const backgroundColor = isSuccess ? SUCCESS : isQueued ? WARNING : DANGER;
+  const theme = useTheme();
+  const tone = RESULT_TONES[variant];
 
   return (
-    <View style={styles.resultOverlay}>
-      <View style={styles.resultCard}>
-        <View style={[styles.resultIcon, { backgroundColor }]}>
-          <ThemedText type="smallBold" style={styles.onAccent}>
-            {isSuccess ? '✓' : isQueued ? '⟳' : '!'}
+    <View style={[styles.resultOverlay, { backgroundColor: theme.overlay }]}>
+      <View
+        style={[
+          styles.resultCard,
+          { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+          Shadows.floating,
+        ]}>
+        <View style={[styles.resultIcon, { backgroundColor: theme[tone.bg] }]}>
+          <ThemedText type="smallBold" style={{ color: theme[tone.fg] }}>
+            {tone.glyph}
           </ThemedText>
         </View>
 
-        <ThemedText type="smallBold" style={styles.resultTitle}>
+        <ThemedText type="subtitle" style={styles.resultTitle}>
           {title}
         </ThemedText>
-        <ThemedText type="small" style={styles.resultMessage}>
+        <ThemedText
+          type="small"
+          themeColor="textSecondary"
+          style={styles.resultMessage}>
           {message}
         </ThemedText>
 
@@ -150,6 +165,7 @@ function ResultOverlay({
 }
 
 export default function QRScannerScreen() {
+  const theme = useTheme();
   const router = useRouter();
   const { roundId: rawRoundId, from: rawFrom, pointType: rawPointType } =
     useLocalSearchParams<{
@@ -506,8 +522,8 @@ export default function QRScannerScreen() {
   if (isLegacyNfcRoute) {
     return (
       <View style={styles.permissionLoading}>
-        <ActivityIndicator color="#FFFFFF" size="large" />
-        <ThemedText type="small" style={styles.onAccent}>
+        <ActivityIndicator color={theme.onAccent} size="large" />
+        <ThemedText type="small" style={{ color: theme.onAccent }}>
           Abriendo la ronda…
         </ThemedText>
       </View>
@@ -522,18 +538,12 @@ export default function QRScannerScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             Vuelva a la lista de checkpoints e intente escanear de nuevo.
           </ThemedText>
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            variant="primary"
+            label="Volver a la ronda"
             accessibilityLabel="Volver a la ronda"
             onPress={goBack}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              { opacity: pressed ? 0.85 : 1 },
-            ]}>
-            <ThemedText type="smallBold" style={styles.onAccent}>
-              Volver a la ronda
-            </ThemedText>
-          </Pressable>
+          />
         </SafeAreaView>
       </ThemedView>
     );
@@ -542,8 +552,8 @@ export default function QRScannerScreen() {
   if (!permission) {
     return (
       <View style={styles.permissionLoading}>
-        <ActivityIndicator color="#FFFFFF" size="large" />
-        <ThemedText type="small" style={styles.onAccent}>
+        <ActivityIndicator color={theme.onAccent} size="large" />
+        <ThemedText type="small" style={{ color: theme.onAccent }}>
           Preparando la cámara…
         </ThemedText>
       </View>
@@ -560,47 +570,34 @@ export default function QRScannerScreen() {
           </ThemedText>
 
           {permission?.canAskAgain ? (
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              variant="primary"
+              label="Permitir cámara"
               accessibilityLabel="Permitir el acceso a la cámara"
               onPress={() => {
                 void requestPermission();
               }}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                { opacity: pressed ? 0.85 : 1 },
-              ]}>
-              <ThemedText type="smallBold" style={styles.onAccent}>
-                Permitir cámara
-              </ThemedText>
-            </Pressable>
+            />
           ) : Platform.OS === 'web' ? (
             <ThemedText type="small" themeColor="textSecondary">
               Habilite la cámara desde la configuración del navegador y recargue la
               página.
             </ThemedText>
           ) : (
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              variant="primary"
+              label="Abrir ajustes"
               accessibilityLabel="Abrir los ajustes del dispositivo"
               onPress={openSettings}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                { opacity: pressed ? 0.85 : 1 },
-              ]}>
-              <ThemedText type="smallBold" style={styles.onAccent}>
-                Abrir ajustes
-              </ThemedText>
-            </Pressable>
+            />
           )}
 
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            variant="secondary"
+            label="Volver a la ronda"
             accessibilityLabel="Volver a la ronda"
             onPress={goBack}
-            style={styles.secondaryButton}>
-            <ThemedText type="smallBold">Volver a la ronda</ThemedText>
-          </Pressable>
+          />
         </SafeAreaView>
       </ThemedView>
     );
@@ -643,12 +640,12 @@ export default function QRScannerScreen() {
               hitSlop={8}
               onPress={goBack}
               style={styles.iconButton}>
-              <ThemedText type="smallBold" style={styles.onAccent}>
+              <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
                 ✕
               </ThemedText>
             </Pressable>
 
-            <ThemedText type="smallBold" style={styles.onAccent}>
+            <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
               Escanear checkpoint
             </ThemedText>
 
@@ -667,9 +664,9 @@ export default function QRScannerScreen() {
                 }}
                 style={[
                   styles.iconButton,
-                  torchEnabled ? styles.iconButtonActive : null,
+                  torchEnabled ? { backgroundColor: theme.accent } : null,
                 ]}>
-                <ThemedText type="smallBold" style={styles.onAccent}>
+                <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
                   ☀
                 </ThemedText>
               </Pressable>
@@ -677,8 +674,8 @@ export default function QRScannerScreen() {
           </View>
 
           <View style={styles.centerArea} pointerEvents="none">
-            <View style={styles.scanFrame} />
-            <ThemedText type="small" style={styles.hintText}>
+            <View style={[styles.scanFrame, { borderColor: theme.onAccent }]} />
+            <ThemedText type="small" style={[styles.hintText, { color: theme.onAccent }]}>
               Apunte al código QR del punto de control
             </ThemedText>
           </View>
@@ -689,7 +686,7 @@ export default function QRScannerScreen() {
                 <ThemedText type="code" style={styles.footerHint}>
                   TIEMPO DE RONDA
                 </ThemedText>
-                <ThemedText type="subtitle" style={styles.onAccent}>
+                <ThemedText type="subtitle" style={{ color: theme.onAccent }}>
                   {formatClock(liveElapsed)}
                 </ThemedText>
               </View>
@@ -697,9 +694,9 @@ export default function QRScannerScreen() {
 
             {isSubmitting ? (
               <View style={styles.busyCard}>
-                <ActivityIndicator color="#FFFFFF" />
+                <ActivityIndicator color={theme.onAccent} />
                 <View style={styles.busyTextGroup}>
-                  <ThemedText type="smallBold" style={styles.onAccent}>
+                  <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
                     {phase === 'locating'
                       ? 'Obteniendo su ubicación…'
                       : 'Validando y registrando…'}
@@ -742,35 +739,26 @@ export default function QRScannerScreen() {
             .filter(Boolean)
             .join('\n')}>
           {result.round_completed ? (
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              variant="primary"
+              label="Ver resumen de la ronda"
               accessibilityLabel="Volver a la ronda completada"
               onPress={goBack}
-              style={styles.primaryButton}>
-              <ThemedText type="smallBold" style={styles.onAccent}>
-                Ver resumen de la ronda
-              </ThemedText>
-            </Pressable>
+            />
           ) : (
             <>
-              <Pressable
-                accessibilityRole="button"
+              <Button
+                variant="primary"
+                label="Escanear otro"
                 accessibilityLabel="Escanear otro checkpoint"
                 onPress={resetScanner}
-                style={styles.primaryButton}>
-                <ThemedText type="smallBold" style={styles.onAccent}>
-                  Escanear otro
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
+              />
+              <Button
+                variant="secondary"
+                label="Volver a la ronda"
                 accessibilityLabel="Volver a la ronda"
                 onPress={goBack}
-                style={styles.secondaryButtonDark}>
-                <ThemedText type="smallBold" style={styles.onAccent}>
-                  Volver a la ronda
-                </ThemedText>
-              </Pressable>
+              />
             </>
           )}
         </ResultOverlay>
@@ -788,25 +776,19 @@ export default function QRScannerScreen() {
                 ? `Hay ${pendingCount} puntos pendientes de sincronizar.`
                 : 'Consulte el estado de sincronización en la pantalla de Inicio.',
           ].join('\n')}>
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            variant="primary"
+            label="Seguir escaneando"
             accessibilityLabel="Escanear otro checkpoint"
             onPress={resetScanner}
-            style={styles.primaryButton}>
-            <ThemedText type="smallBold" style={styles.onAccent}>
-              Seguir escaneando
-            </ThemedText>
-          </Pressable>
+          />
 
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            variant="secondary"
+            label="Volver a la ronda"
             accessibilityLabel="Volver a la ronda"
             onPress={goBack}
-            style={styles.secondaryButtonDark}>
-            <ThemedText type="smallBold" style={styles.onAccent}>
-              Volver a la ronda
-            </ThemedText>
-          </Pressable>
+          />
         </ResultOverlay>
       ) : null}
 
@@ -818,38 +800,29 @@ export default function QRScannerScreen() {
           }
           message={errorMessage}>
           {canOpenSettings && Platform.OS !== 'web' ? (
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              variant="primary"
+              label="Abrir ajustes"
               accessibilityLabel="Abrir los ajustes del dispositivo"
               onPress={openSettings}
-              style={styles.primaryButton}>
-              <ThemedText type="smallBold" style={styles.onAccent}>
-                Abrir ajustes
-              </ThemedText>
-            </Pressable>
+            />
           ) : null}
 
           {isExpired ? null : (
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              variant="primary"
+              label="Volver a escanear"
               accessibilityLabel="Volver a escanear el código QR"
               onPress={resetScanner}
-              style={styles.primaryButton}>
-              <ThemedText type="smallBold" style={styles.onAccent}>
-                Volver a escanear
-              </ThemedText>
-            </Pressable>
+            />
           )}
 
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            variant={isExpired ? 'primary' : 'secondary'}
+            label="Volver a la ronda"
             accessibilityLabel="Volver a la ronda"
             onPress={goBack}
-            style={isExpired ? styles.primaryButton : styles.secondaryButtonDark}>
-            <ThemedText type="smallBold" style={styles.onAccent}>
-              Volver a la ronda
-            </ThemedText>
-          </Pressable>
+          />
         </ResultOverlay>
       ) : null}
     </View>
@@ -858,6 +831,11 @@ export default function QRScannerScreen() {
 
 
 
+/**
+ * El escáner se pinta sobre la vista de la cámara: los fondos oscuros
+ * translúcidos y el texto claro (`theme.onAccent`) son cromo sobre el visor,
+ * no superficies del tema.
+ */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -885,13 +863,10 @@ const styles = StyleSheet.create({
   iconButton: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: Radii.xl,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.45)',
-  },
-  iconButtonActive: {
-    backgroundColor: ACCENT,
   },
   centerArea: {
     flex: 1,
@@ -903,12 +878,10 @@ const styles = StyleSheet.create({
     width: 240,
     height: 240,
     maxWidth: '80%',
-    borderRadius: 24,
+    borderRadius: Radii.xl,
     borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
   },
   hintText: {
-    color: '#FFFFFF',
     textAlign: 'center',
     paddingHorizontal: Spacing.four,
   },
@@ -921,7 +894,7 @@ const styles = StyleSheet.create({
   timerCard: {
     alignItems: 'center',
     backgroundColor: 'rgba(0, 0, 0, 0.7)',
-    borderRadius: Spacing.three,
+    borderRadius: Radii.lg,
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.two,
   },
@@ -935,7 +908,7 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     maxWidth: '100%',
     backgroundColor: 'rgba(0, 0, 0, 0.7)',
-    borderRadius: Spacing.three,
+    borderRadius: Radii.lg,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
   },
@@ -962,43 +935,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Spacing.three,
   },
-  primaryButton: {
-    backgroundColor: ACCENT,
-    borderRadius: Spacing.three,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.four,
-  },
-  secondaryButton: {
-    borderWidth: 1,
-    borderColor: '#8A8F98',
-    borderRadius: Spacing.three,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.three,
-  },
-  secondaryButtonDark: {
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.4)',
-    borderRadius: Spacing.three,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: Spacing.three,
-  },
-  onAccent: {
-    color: '#FFFFFF',
-  },
   resultOverlay: {
     position: 'absolute',
     top: 0,
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.72)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: Spacing.four,
@@ -1006,8 +948,8 @@ const styles = StyleSheet.create({
   resultCard: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: '#1C1F24',
-    borderRadius: Spacing.three,
+    borderWidth: 1,
+    borderRadius: Radii.xl,
     padding: Spacing.four,
     gap: Spacing.three,
     alignItems: 'center',
@@ -1020,12 +962,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   resultTitle: {
-    color: '#FFFFFF',
-    fontSize: 18,
     textAlign: 'center',
   },
   resultMessage: {
-    color: '#D7DCE3',
     textAlign: 'center',
   },
   resultActions: {

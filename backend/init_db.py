@@ -15,8 +15,9 @@ El script es idempotente:
 
 * Crea la base de datos MySQL (si no existe) y todas las tablas a partir de los
   modelos SQLAlchemy (``Base.metadata.create_all``).
-* Crea la empresa, los usuarios, las asignaciones, los puntos de control y las
-  rondas demo solo si no existen; puede ejecutarse varias veces sin duplicar
+* Crea la empresa, los usuarios, las asignaciones, los puntos de control, las
+  tareas de vigilancia (con ejecuciones de ejemplo de la semana) y las rondas
+  demo solo si no existen; puede ejecutarse varias veces sin duplicar
   registros.
 
 El seed vive en :mod:`app.db.seed` y también se ejecuta automáticamente al

@@ -7,10 +7,8 @@
 
 import { useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
@@ -20,15 +18,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getErrorMessage } from '@/api/client';
+import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radii, Shadows, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
 
-/** Azul de marca (mismo color del splash configurado en app.json). */
-const PRIMARY_COLOR = '#208AEF';
-const DANGER_COLOR = '#D93025';
+type FieldName = 'email' | 'password';
 
 export default function LoginScreen() {
   const { login } = useAuth();
@@ -40,6 +37,7 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [focusedField, setFocusedField] = useState<FieldName | null>(null);
 
   const canSubmit = email.trim().length > 0 && password.length > 0 && !isSubmitting;
 
@@ -62,14 +60,16 @@ export default function LoginScreen() {
     }
   }
 
-  const inputStyle = [
-    styles.input,
-    {
-      backgroundColor: theme.backgroundElement,
-      borderColor: theme.backgroundSelected,
-      color: theme.text,
-    },
-  ];
+  function inputStyle(field: FieldName) {
+    return [
+      styles.input,
+      {
+        backgroundColor: theme.backgroundElement,
+        borderColor: focusedField === field ? theme.accent : theme.border,
+        color: theme.text,
+      },
+    ];
+  }
 
   return (
     <ThemedView style={styles.container}>
@@ -81,7 +81,7 @@ export default function LoginScreen() {
             contentContainerStyle={styles.scrollContent}
             keyboardShouldPersistTaps="handled">
             <View style={styles.header}>
-              <ThemedText type="code" themeColor="textSecondary">
+              <ThemedText type="label" style={{ color: theme.accentText }}>
                 SISTEMA DE RONDAS
               </ThemedText>
               <ThemedText type="subtitle">Iniciar sesión</ThemedText>
@@ -90,85 +90,93 @@ export default function LoginScreen() {
               </ThemedText>
             </View>
 
-            <View style={styles.form}>
-              <View style={styles.field}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Correo electrónico
-                </ThemedText>
-                <TextInput
-                  value={email}
-                  onChangeText={setEmail}
-                  placeholder="guardia@empresa.com"
-                  placeholderTextColor={theme.textSecondary}
-                  style={inputStyle}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="email"
-                  keyboardType="email-address"
-                  textContentType="emailAddress"
-                  returnKeyType="next"
-                  editable={!isSubmitting}
-                  accessibilityLabel="Correo electrónico"
-                  onSubmitEditing={() => passwordInputRef.current?.focus()}
-                />
-              </View>
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: theme.surfaceElevated,
+                  borderColor: theme.border,
+                },
+              ]}>
+              <View style={styles.form}>
+                <View style={styles.field}>
+                  <ThemedText type="label" themeColor="textSecondary">
+                    Correo electrónico
+                  </ThemedText>
+                  <TextInput
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder="guardia@empresa.com"
+                    placeholderTextColor={theme.muted}
+                    style={inputStyle('email')}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="email"
+                    keyboardType="email-address"
+                    textContentType="emailAddress"
+                    returnKeyType="next"
+                    editable={!isSubmitting}
+                    accessibilityLabel="Correo electrónico"
+                    onFocus={() => setFocusedField('email')}
+                    onBlur={() => setFocusedField(null)}
+                    onSubmitEditing={() => passwordInputRef.current?.focus()}
+                  />
+                </View>
 
-              <View style={styles.field}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  Contraseña
-                </ThemedText>
-                <TextInput
-                  ref={passwordInputRef}
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder="••••••••"
-                  placeholderTextColor={theme.textSecondary}
-                  style={inputStyle}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="current-password"
-                  textContentType="password"
-                  returnKeyType="go"
-                  editable={!isSubmitting}
-                  accessibilityLabel="Contraseña"
-                  onSubmitEditing={() => {
+                <View style={styles.field}>
+                  <ThemedText type="label" themeColor="textSecondary">
+                    Contraseña
+                  </ThemedText>
+                  <TextInput
+                    ref={passwordInputRef}
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder="••••••••"
+                    placeholderTextColor={theme.muted}
+                    style={inputStyle('password')}
+                    secureTextEntry
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    autoComplete="current-password"
+                    textContentType="password"
+                    returnKeyType="go"
+                    editable={!isSubmitting}
+                    accessibilityLabel="Contraseña"
+                    onFocus={() => setFocusedField('password')}
+                    onBlur={() => setFocusedField(null)}
+                    onSubmitEditing={() => {
+                      void handleSubmit();
+                    }}
+                  />
+                </View>
+
+                {errorMessage !== null && (
+                  <View
+                    style={[
+                      styles.errorBox,
+                      {
+                        borderColor: theme.danger,
+                        backgroundColor: theme.dangerSoft,
+                      },
+                    ]}>
+                    <ThemedText type="small" style={{ color: theme.danger }}>
+                      {errorMessage}
+                    </ThemedText>
+                  </View>
+                )}
+
+                <Button
+                  variant="primary"
+                  label="Iniciar sesión"
+                  accessibilityLabel="Iniciar sesión"
+                  loading={isSubmitting}
+                  disabled={!canSubmit}
+                  onPress={() => {
                     void handleSubmit();
                   }}
+                  style={styles.submitButton}
                 />
               </View>
-
-              {errorMessage !== null && (
-                <View style={[styles.errorBox, { borderColor: DANGER_COLOR }]}>
-                  <ThemedText type="small" style={styles.errorText}>
-                    {errorMessage}
-                  </ThemedText>
-                </View>
-              )}
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Iniciar sesión"
-                accessibilityState={{ disabled: !canSubmit, busy: isSubmitting }}
-                disabled={!canSubmit}
-                onPress={() => {
-                  void handleSubmit();
-                }}
-                style={({ pressed }) => [
-                  styles.submitButton,
-                  {
-                    backgroundColor: PRIMARY_COLOR,
-                    opacity: !canSubmit ? 0.5 : pressed ? 0.85 : 1,
-                  },
-                ]}>
-                {isSubmitting ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <ThemedText type="smallBold" style={styles.submitLabel}>
-                    Iniciar sesión
-                  </ThemedText>
-                )}
-              </Pressable>
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
@@ -204,6 +212,12 @@ const styles = StyleSheet.create({
   headerHint: {
     maxWidth: 420,
   },
+  card: {
+    borderWidth: 1,
+    borderRadius: Radii.lg,
+    padding: Spacing.four,
+    ...Shadows.card,
+  },
   form: {
     gap: Spacing.three,
   },
@@ -212,29 +226,18 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderRadius: Spacing.three,
+    borderRadius: Radii.md,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two + 4,
     fontSize: 16,
   },
   errorBox: {
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
   },
-  errorText: {
-    color: DANGER_COLOR,
-  },
   submitButton: {
     marginTop: Spacing.two,
-    borderRadius: Spacing.three,
-    paddingVertical: Spacing.three,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 48,
-  },
-  submitLabel: {
-    color: '#FFFFFF',
   },
 });

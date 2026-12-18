@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import select
@@ -37,6 +37,10 @@ from app.models import (
     RoundLog,
     RoundLogStatus,
     RoundStatus,
+    Task,
+    TaskExecution,
+    TaskExecutionStatus,
+    TaskType,
     User,
     UserRole,
 )
@@ -185,6 +189,106 @@ DEMO_USERS: tuple[dict[str, Any], ...] = (
 SUPERVISOR_EMAIL = "supervisor@demo.com"
 GUARD_EMAILS = ("guardia1@demo.com", "guardia2@demo.com")
 COMPANY_USER_EMAIL = "cliente@demo.com"
+
+#: Tareas de vigilancia de demostración.
+#: ``days_of_week`` usa días ISO (1 = lunes … 7 = domingo) y ``due_time`` es la
+#: hora límite UTC. Las tareas puntuales usan ``specific_date_days`` como
+#: desplazamiento en días respecto a la fecha del seed (``0`` = hoy).
+DEMO_TASKS: tuple[dict[str, Any], ...] = (
+    {
+        "company": "qr",
+        "guard": "guardia1@demo.com",
+        "title": "Ronda perimetral matutina",
+        "description": (
+            "Recorrido completo del perímetro: accesos, vallas y zonas comunes."
+        ),
+        "task_type": TaskType.ROUTINE,
+        "is_recurring": True,
+        "days_of_week": [1, 2, 3, 4, 5, 6],
+        "specific_date_days": None,
+        "due_time": time(9, 0),
+    },
+    {
+        "company": "qr",
+        "guard": "guardia1@demo.com",
+        "title": "Revisión de cámaras del sótano",
+        "description": (
+            "Comprobar grabación y visión nocturna de las cámaras del nivel -1."
+        ),
+        "task_type": TaskType.ROUTINE,
+        "is_recurring": True,
+        "days_of_week": [1, 2, 3, 4, 5, 6, 7],
+        "specific_date_days": None,
+        "due_time": time(13, 0),
+    },
+    {
+        "company": "qr",
+        "guard": None,
+        "title": "Control de accesos y visitas",
+        "description": (
+            "Revisar el registro de visitas y las puertas de acceso peatonal."
+        ),
+        "task_type": TaskType.ROUTINE,
+        "is_recurring": True,
+        "days_of_week": [1, 2, 3, 4, 5],
+        "specific_date_days": None,
+        "due_time": time(17, 0),
+    },
+    {
+        "company": "qr",
+        "guard": "guardia2@demo.com",
+        "title": "Verificación de cierres y puertas",
+        "description": (
+            "Confirmar que todas las puertas exteriores quedan aseguradas."
+        ),
+        "task_type": TaskType.ROUTINE,
+        "is_recurring": True,
+        "days_of_week": [1, 2, 3, 4, 5, 6],
+        "specific_date_days": None,
+        "due_time": time(21, 0),
+    },
+    {
+        "company": "qr",
+        "guard": "guardia1@demo.com",
+        "title": "Inspección de extintores",
+        "description": (
+            "Tarea puntual: revisar precinto, presión y fecha de los extintores."
+        ),
+        "task_type": TaskType.MANUAL,
+        "is_recurring": False,
+        "days_of_week": None,
+        "specific_date_days": 0,
+        "due_time": time(18, 0),
+    },
+    {
+        "company": "nfc",
+        "guard": "guardia2@demo.com",
+        "title": "Ronda marítima del muelle",
+        "description": (
+            "Leer las etiquetas NFC del portal, el muelle de carga y el cuarto "
+            "de máquinas."
+        ),
+        "task_type": TaskType.ROUTINE,
+        "is_recurring": True,
+        "days_of_week": [1, 2, 3, 4, 5, 6, 7],
+        "specific_date_days": None,
+        "due_time": time(10, 0),
+    },
+    {
+        "company": "nfc",
+        "guard": None,
+        "title": "Revisión del cuarto de máquinas",
+        "description": (
+            "Comprobar temperatura, ruidos extraños y cierre de la puerta "
+            "técnica."
+        ),
+        "task_type": TaskType.ROUTINE,
+        "is_recurring": True,
+        "days_of_week": [1, 2, 3, 4, 5],
+        "specific_date_days": None,
+        "due_time": time(16, 0),
+    },
+)
 
 #: Rondas de demostración con sus checkpoints NFC/QR.
 #: ``*_minutes_ago`` son relativos al momento del seed y permiten que el
@@ -543,13 +647,133 @@ def _seed_rounds(
     return rounds_created, logs_created
 
 
+def _seed_tasks(
+    db: Session,
+    companies: dict[str, Company],
+    users: dict[str, User],
+    today: date,
+) -> tuple[dict[str, Task], int]:
+    """Crea las tareas demo que falten y devuelve las sembradas por título.
+
+    La clave natural del seed es ``(company_id, title)``: volver a ejecutarlo
+    no duplica tareas ni pisa las que el usuario haya editado.
+    """
+    created = 0
+    seeded: dict[str, Task] = {}
+
+    for spec in DEMO_TASKS:
+        company = companies[str(spec["company"])]
+        title = str(spec["title"])
+        task = db.scalar(
+            select(Task).where(Task.company_id == company.id, Task.title == title)
+        )
+        if task is None:
+            guard_email = spec.get("guard")
+            days_of_week = spec.get("days_of_week")
+            specific_date_days = spec.get("specific_date_days")
+            task = Task(
+                company_id=company.id,
+                guard_id=users[str(guard_email)].id if guard_email else None,
+                title=title,
+                description=str(spec["description"]),
+                task_type=spec["task_type"],
+                is_recurring=bool(spec["is_recurring"]),
+                days_of_week=(
+                    ",".join(str(day) for day in days_of_week)
+                    if days_of_week
+                    else None
+                ),
+                specific_date=(
+                    today + timedelta(days=int(specific_date_days))
+                    if specific_date_days is not None
+                    else None
+                ),
+                due_time=spec.get("due_time"),
+                is_active=True,
+                created_by_id=users[SUPERVISOR_EMAIL].id,
+            )
+            db.add(task)
+            created += 1
+        seeded[title] = task
+
+    db.flush()  # asigna el ID de las tareas nuevas antes de crear ejecuciones
+    return seeded, created
+
+
+def _seed_task_executions(
+    db: Session,
+    tasks: Sequence[Task],
+    users: dict[str, User],
+    now: datetime,
+) -> int:
+    """Crea ejecuciones de ejemplo de la semana en curso (lunes … hoy).
+
+    Los días ya transcurridos mezclan tareas completadas y no completadas para
+    que la gráfica semanal del móvil tenga datos realistas. Las tareas de hoy
+    quedan pendientes (salvo alguna ya completada) para practicar el parte
+    diario. Si la ejecución ya existe no se toca: el seguimiento real manda.
+    """
+    today = now.date()
+    monday = today - timedelta(days=today.weekday())
+    default_completer = users[GUARD_EMAILS[0]]
+    users_by_id = {user.id: user for user in users.values()}
+
+    existing = {
+        (task_id, execution_date)
+        for task_id, execution_date in db.execute(
+            select(TaskExecution.task_id, TaskExecution.execution_date)
+        )
+    }
+
+    created = 0
+    for task_index, task in enumerate(tasks):
+        for offset in range((today - monday).days + 1):
+            day = monday + timedelta(days=offset)
+            if not task.applies_on(day) or (task.id, day) in existing:
+                continue
+
+            due_at = task.due_at_for(day)
+            completer = users_by_id.get(task.guard_id) or default_completer
+            execution = TaskExecution(
+                task_id=task.id,
+                execution_date=day,
+                due_at=due_at,
+                status=TaskExecutionStatus.PENDING,
+            )
+
+            if day < today:
+                if (task_index + offset) % 3 == 0:
+                    execution.status = TaskExecutionStatus.NOT_COMPLETED
+                    execution.modified_at = due_at + timedelta(minutes=1)
+                else:
+                    execution.status = TaskExecutionStatus.COMPLETED
+                    execution.completed_by_id = completer.id
+                    execution.completed_at = due_at - timedelta(minutes=20)
+                    execution.modified_by_id = completer.id
+                    execution.modified_at = due_at - timedelta(minutes=20)
+            elif task_index % 3 == 0:
+                completed_at = min(now - timedelta(minutes=5), due_at)
+                execution.status = TaskExecutionStatus.COMPLETED
+                execution.completed_by_id = completer.id
+                execution.completed_at = completed_at
+                execution.modified_by_id = completer.id
+                execution.modified_at = completed_at
+
+            db.add(execution)
+            created += 1
+
+    if created:
+        db.commit()
+    return created
+
+
 def seed_demo_data(db: Session) -> dict[str, int]:
-    """Siembra empresas, usuarios, asignaciones, puntos y rondas demo.
+    """Siembra empresas, usuarios, asignaciones, puntos, tareas y rondas demo.
 
     Returns:
         Contadores de registros creados: ``companies``, ``users``,
-        ``checkpoints``, ``rounds`` y ``logs``. En una segunda ejecución todos
-        valen ``0``.
+        ``checkpoints``, ``tasks``, ``task_executions``, ``rounds`` y ``logs``.
+        En una segunda ejecución todos valen ``0``.
     """
     now = datetime.now(timezone.utc)
 
@@ -568,6 +792,10 @@ def seed_demo_data(db: Session) -> dict[str, int]:
 
     users, users_created = _seed_users(db)
     _seed_assignments(tuple(companies.values()), users)
+    seeded_tasks, tasks_created = _seed_tasks(db, companies, users, now.date())
+    task_executions_created = _seed_task_executions(
+        db, tuple(seeded_tasks.values()), users, now
+    )
     rounds_created, logs_created = _seed_rounds(db, companies, users, now)
     db.commit()
 
@@ -575,15 +803,20 @@ def seed_demo_data(db: Session) -> dict[str, int]:
         "companies": companies_created,
         "users": users_created,
         "checkpoints": checkpoints_created,
+        "tasks": tasks_created,
+        "task_executions": task_executions_created,
         "rounds": rounds_created,
         "logs": logs_created,
     }
     logger.info(
         "Seed completado -> empresas nuevas: %d | usuarios nuevos: %d | "
-        "puntos de control nuevos: %d | rondas nuevas: %d | logs nuevos: %d",
+        "puntos de control nuevos: %d | tareas nuevas: %d | "
+        "ejecuciones de tareas nuevas: %d | rondas nuevas: %d | logs nuevos: %d",
         companies_created,
         users_created,
         checkpoints_created,
+        tasks_created,
+        task_executions_created,
         rounds_created,
         logs_created,
     )

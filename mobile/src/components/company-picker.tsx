@@ -15,21 +15,16 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { CompanySummary, PointType } from '@/api/types';
+import { StatusBadge } from '@/components/status-badge';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { POINT_TYPE_META } from '@/constants/labels';
+import { Radii, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-
-const ACCENT = '#208AEF';
 
 /** Texto de ayuda según la tecnología configurada en la empresa. */
 export const POINT_TYPE_HINTS: Record<PointType, string> = {
   QR: 'Puntos QR: escanee el código impreso y valide su ubicación GPS.',
   NFC: 'Puntos NFC: acerque el móvil a la etiqueta del punto de control.',
-};
-
-const POINT_TYPE_LABELS: Record<PointType, string> = {
-  QR: 'QR',
-  NFC: 'NFC',
 };
 
 export interface CompanyPickerProps {
@@ -98,7 +93,7 @@ export function CompanyPicker({
         style={({ pressed }) => [
           styles.trigger,
           {
-            borderColor: isOpen ? ACCENT : theme.backgroundSelected,
+            borderColor: isOpen ? theme.accent : theme.border,
             backgroundColor: theme.backgroundElement,
             opacity: disabled ? 0.6 : pressed ? 0.85 : 1,
           },
@@ -108,24 +103,19 @@ export function CompanyPicker({
             {selectedName}
           </ThemedText>
           {selected ? (
-            <View
-              style={[
-                styles.typeBadge,
-                {
-                  backgroundColor:
-                    selected.point_type === 'NFC' ? '#6B4EFF' : ACCENT,
-                },
-              ]}>
-              <ThemedText type="code" style={styles.onAccent}>
-                {POINT_TYPE_LABELS[selected.point_type] ?? selected.point_type}
-              </ThemedText>
-            </View>
+            <StatusBadge
+              tone={POINT_TYPE_META[selected.point_type]?.tone ?? 'info'}
+              label={
+                POINT_TYPE_META[selected.point_type]?.shortLabel ??
+                selected.point_type
+              }
+            />
           ) : null}
         </View>
 
         <ThemedText
           type="smallBold"
-          style={{ color: canOpen ? ACCENT : theme.textSecondary }}>
+          style={{ color: canOpen ? theme.accentText : theme.textSecondary }}>
           {canOpen ? (isOpen ? 'Cerrar' : 'Cambiar') : 'Fija'}
         </ThemedText>
       </Pressable>
@@ -136,8 +126,8 @@ export function CompanyPicker({
           style={[
             styles.options,
             {
-              borderColor: theme.backgroundSelected,
-              backgroundColor: theme.backgroundElement,
+              borderColor: theme.border,
+              backgroundColor: theme.surfaceElevated,
             },
           ]}>
           {allowAll ? (
@@ -152,7 +142,7 @@ export function CompanyPicker({
               }}
               style={({ pressed }) => [
                 styles.option,
-                selected === null && { backgroundColor: theme.backgroundSelected },
+                selected === null && { backgroundColor: theme.accentSoft },
                 { opacity: pressed ? 0.75 : 1 },
               ]}>
               <ThemedText
@@ -161,7 +151,7 @@ export function CompanyPicker({
                 style={styles.optionName}>
                 {allLabel}
               </ThemedText>
-              <ThemedText type="code" themeColor="textSecondary">
+              <ThemedText type="smallBold" style={{ color: theme.accentText }}>
                 {selected === null ? '✓' : ''}
               </ThemedText>
             </Pressable>
@@ -169,6 +159,7 @@ export function CompanyPicker({
 
           {companies.map((company) => {
             const isSelected = company.id === selected?.id;
+            const pointMeta = POINT_TYPE_META[company.point_type];
 
             return (
               <Pressable
@@ -187,7 +178,7 @@ export function CompanyPicker({
                 }}
                 style={({ pressed }) => [
                   styles.option,
-                  isSelected && { backgroundColor: theme.backgroundSelected },
+                  isSelected && { backgroundColor: theme.accentSoft },
                   { opacity: pressed ? 0.75 : 1 },
                 ]}>
                 <ThemedText
@@ -196,8 +187,10 @@ export function CompanyPicker({
                   style={styles.optionName}>
                   {company.name}
                 </ThemedText>
-                <ThemedText type="code" themeColor="textSecondary">
-                  {POINT_TYPE_LABELS[company.point_type] ?? company.point_type}
+                <ThemedText
+                  type="smallBold"
+                  style={{ color: theme.textSecondary }}>
+                  {pointMeta?.shortLabel ?? company.point_type}
                   {isSelected ? '  ✓' : ''}
                 </ThemedText>
               </Pressable>
@@ -229,7 +222,7 @@ const styles = StyleSheet.create({
   trigger: {
     minHeight: 52,
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     flexDirection: 'row',
@@ -246,17 +239,9 @@ const styles = StyleSheet.create({
   companyName: {
     flexShrink: 1,
   },
-  typeBadge: {
-    borderRadius: 999,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.half,
-  },
-  onAccent: {
-    color: '#FFFFFF',
-  },
   options: {
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     overflow: 'hidden',
   },
   option: {

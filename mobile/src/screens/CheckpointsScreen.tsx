@@ -35,7 +35,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 
 import { getErrorMessage } from '@/api/client';
 import {
@@ -45,19 +45,16 @@ import {
   type CheckpointWritePayload,
 } from '@/api/checkpoints';
 import type { Checkpoint, CompanySummary, PointType } from '@/api/types';
+import { Button } from '@/components/button';
 import { CompanyPicker } from '@/components/company-picker';
+import { StatusBadge } from '@/components/status-badge';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { POINT_TYPE_META } from '@/constants/labels';
+import { MaxContentWidth, Radii, Shadows, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
 import { getCurrentCoordinates } from '@/services/location';
-
-const ACCENT = '#208AEF';
-const PURPLE = '#6B4EFF';
-const DANGER = '#D93025';
-const WARNING = '#B45309';
-const SUCCESS = '#15803D';
 
 const PAGE_SIZE = 50;
 const DEFAULT_GEOFENCE_METERS = 50;
@@ -119,7 +116,6 @@ function formatCoordinates(checkpoint: Checkpoint): string | null {
 export default function CheckpointsScreen() {
   const { user } = useAuth();
   const theme = useTheme();
-  const router = useRouter();
 
   const role = user?.role;
   const canManage = role === 'ADMIN' || role === 'SUPERVISOR';
@@ -453,38 +449,17 @@ export default function CheckpointsScreen() {
     }
   }
 
-  function goHome() {
-    if (router.canGoBack()) {
-      router.back();
-      return;
-    }
-    router.replace('/' as Href);
-  }
-
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
         <View style={styles.screenHeader}>
           <View style={styles.titleRow}>
             <View style={styles.titleBody}>
-              <ThemedText type="code" themeColor="textSecondary">
+              <ThemedText type="label" themeColor="textSecondary">
                 SUPERVISIÓN
               </ThemedText>
               <ThemedText type="subtitle">Puntos de control</ThemedText>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Volver al inicio"
-              onPress={goHome}
-              style={({ pressed }) => [
-                styles.backButton,
-                {
-                  borderColor: theme.backgroundSelected,
-                  opacity: pressed ? 0.7 : 1,
-                },
-              ]}>
-              <ThemedText type="smallBold">Volver</ThemedText>
-            </Pressable>
           </View>
           <ThemedText type="small" themeColor="textSecondary">
             {canManage
@@ -522,24 +497,33 @@ export default function CheckpointsScreen() {
                 onRefresh={() => {
                   void load('refresh', 1, selectedCompanyId, activeFilter);
                 }}
-                tintColor={ACCENT}
-                colors={[ACCENT]}
+                tintColor={theme.accent}
+                colors={[theme.accent]}
               />
             }
             ListHeaderComponent={
               <View style={styles.listHeader}>
                 {error ? (
-                  <View style={[styles.banner, { borderColor: DANGER }]}>
+                  <View
+                    style={[
+                      styles.banner,
+                      {
+                        borderColor: theme.danger,
+                        backgroundColor: theme.dangerSoft,
+                      },
+                    ]}>
                     <View style={styles.bannerBody}>
-                      <ThemedText type="smallBold" style={{ color: DANGER }}>
+                      <ThemedText type="smallBold" style={{ color: theme.danger }}>
                         No se pudieron cargar los puntos
                       </ThemedText>
                       <ThemedText type="small" themeColor="textSecondary">
                         {error}
                       </ThemedText>
                     </View>
-                    <Pressable
-                      accessibilityRole="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      label="Reintentar"
                       accessibilityLabel="Reintentar carga de puntos"
                       onPress={() => {
                         void load(
@@ -549,42 +533,31 @@ export default function CheckpointsScreen() {
                           activeFilter,
                         );
                       }}
-                      style={({ pressed }) => [
-                        styles.bannerAction,
-                        {
-                          borderColor: DANGER,
-                          opacity: pressed ? 0.7 : 1,
-                        },
-                      ]}>
-                      <ThemedText type="small" style={{ color: DANGER }}>
-                        Reintentar
-                      </ThemedText>
-                    </Pressable>
+                    />
                   </View>
                 ) : null}
 
                 {notice ? (
-                  <View style={[styles.banner, { borderColor: SUCCESS }]}>
+                  <View
+                    style={[
+                      styles.banner,
+                      {
+                        borderColor: theme.success,
+                        backgroundColor: theme.successSoft,
+                      },
+                    ]}>
                     <ThemedText
                       type="small"
-                      style={{ color: SUCCESS, flex: 1 }}>
+                      style={{ color: theme.success, flex: 1 }}>
                       {notice}
                     </ThemedText>
-                    <Pressable
-                      accessibilityRole="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      label="Cerrar"
                       accessibilityLabel="Cerrar aviso"
                       onPress={() => setNotice(null)}
-                      style={({ pressed }) => [
-                        styles.bannerAction,
-                        {
-                          borderColor: SUCCESS,
-                          opacity: pressed ? 0.7 : 1,
-                        },
-                      ]}>
-                      <ThemedText type="small" style={{ color: SUCCESS }}>
-                        Cerrar
-                      </ThemedText>
-                    </Pressable>
+                    />
                   </View>
                 ) : null}
 
@@ -596,9 +569,14 @@ export default function CheckpointsScreen() {
                     title="Empresa"
                   />
                 ) : selectedCompany ? (
-                  <ThemedView
-                    type="backgroundElement"
-                    style={styles.singleCompany}>
+                  <View
+                    style={[
+                      styles.singleCompany,
+                      {
+                        backgroundColor: theme.surfaceElevated,
+                        borderColor: theme.border,
+                      },
+                    ]}>
                     <View style={styles.singleCompanyBody}>
                       <ThemedText type="small" themeColor="textSecondary">
                         Empresa
@@ -607,16 +585,11 @@ export default function CheckpointsScreen() {
                         {selectedCompany.name}
                       </ThemedText>
                     </View>
-                    <View
-                      style={[
-                        styles.badge,
-                        pointBadgeStyle(selectedPointType),
-                      ]}>
-                      <ThemedText type="small" style={styles.badgeTextDark}>
-                        {selectedPointType}
-                      </ThemedText>
-                    </View>
-                  </ThemedView>
+                    <StatusBadge
+                      label={POINT_TYPE_META[selectedPointType].shortLabel}
+                      tone={POINT_TYPE_META[selectedPointType].tone}
+                    />
+                  </View>
                 ) : null}
 
                 <View style={styles.filterRow}>
@@ -638,18 +611,18 @@ export default function CheckpointsScreen() {
                           styles.filterChip,
                           {
                             borderColor: selected
-                              ? ACCENT
-                              : theme.backgroundSelected,
+                              ? theme.accent
+                              : theme.border,
                             backgroundColor: selected
-                              ? ACCENT
-                              : theme.backgroundElement,
+                              ? theme.accent
+                              : theme.surfaceElevated,
                             opacity: pressed ? 0.8 : 1,
                           },
                         ]}>
                         <ThemedText
                           type="small"
                           style={
-                            selected ? styles.filterChipTextSelected : undefined
+                            selected ? { color: theme.onAccent } : undefined
                           }>
                           {label}
                         </ThemedText>
@@ -667,18 +640,12 @@ export default function CheckpointsScreen() {
                         }`}
                   </ThemedText>
                   {canManage ? (
-                    <Pressable
-                      accessibilityRole="button"
+                    <Button
+                      size="sm"
+                      label="+ Nuevo punto"
                       accessibilityLabel="Crear punto de control"
                       onPress={openCreate}
-                      style={({ pressed }) => [
-                        styles.newButton,
-                        { opacity: pressed ? 0.85 : 1 },
-                      ]}>
-                      <ThemedText type="smallBold" style={styles.newButtonText}>
-                        + Nuevo punto
-                      </ThemedText>
-                    </Pressable>
+                    />
                   ) : null}
                 </View>
               </View>
@@ -687,7 +654,7 @@ export default function CheckpointsScreen() {
             ListEmptyComponent={
               <View style={styles.emptyState}>
                 {isLoading ? (
-                  <ActivityIndicator color={ACCENT} />
+                  <ActivityIndicator color={theme.accent} />
                 ) : (
                   <>
                     <ThemedText type="smallBold">
@@ -702,20 +669,11 @@ export default function CheckpointsScreen() {
                         : 'No hay puntos con el estado seleccionado.'}
                     </ThemedText>
                     {canManage && activeFilter === 'all' ? (
-                      <Pressable
-                        accessibilityRole="button"
+                      <Button
+                        label="Crear el primer punto"
                         accessibilityLabel="Crear el primer punto de control"
                         onPress={openCreate}
-                        style={({ pressed }) => [
-                          styles.newButton,
-                          { opacity: pressed ? 0.85 : 1 },
-                        ]}>
-                        <ThemedText
-                          type="smallBold"
-                          style={styles.newButtonText}>
-                          Crear el primer punto
-                        </ThemedText>
-                      </Pressable>
+                      />
                     ) : null}
                   </>
                 )}
@@ -732,9 +690,11 @@ export default function CheckpointsScreen() {
             )}
             ListFooterComponent={
               items.length < total ? (
-                <Pressable
-                  accessibilityRole="button"
+                <Button
+                  variant="secondary"
+                  label={`Cargar más (${items.length} de ${total})`}
                   accessibilityLabel="Cargar más puntos"
+                  loading={isLoadingMore}
                   disabled={isLoadingMore}
                   onPress={() => {
                     void load(
@@ -744,21 +704,8 @@ export default function CheckpointsScreen() {
                       activeFilter,
                     );
                   }}
-                  style={({ pressed }) => [
-                    styles.loadMoreButton,
-                    {
-                      borderColor: theme.backgroundSelected,
-                      opacity: isLoadingMore ? 0.6 : pressed ? 0.8 : 1,
-                    },
-                  ]}>
-                  {isLoadingMore ? (
-                    <ActivityIndicator color={ACCENT} />
-                  ) : (
-                    <ThemedText type="smallBold">
-                      Cargar más ({items.length} de {total})
-                    </ThemedText>
-                  )}
-                </Pressable>
+                  style={styles.loadMoreButton}
+                />
               ) : undefined
             }
           />
@@ -773,28 +720,21 @@ export default function CheckpointsScreen() {
             <SafeAreaView style={styles.modalSafeArea} edges={['top', 'bottom']}>
               <View style={styles.modalHeader}>
                 <View style={styles.titleBody}>
-                  <ThemedText type="code" themeColor="textSecondary">
+                  <ThemedText type="label" themeColor="textSecondary">
                     {selectedPointType} · {selectedCompany?.name ?? 'EMPRESA'}
                   </ThemedText>
                   <ThemedText type="subtitle">
                     {editing ? 'Editar punto' : 'Nuevo punto'}
                   </ThemedText>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label="Cerrar"
                   accessibilityLabel="Cerrar formulario"
                   disabled={isSaving || isCapturingGps}
                   onPress={closeForm}
-                  style={({ pressed }) => [
-                    styles.closeButton,
-                    {
-                      borderColor: theme.backgroundSelected,
-                      opacity:
-                        isSaving || isCapturingGps ? 0.5 : pressed ? 0.7 : 1,
-                    },
-                  ]}>
-                  <ThemedText type="smallBold">Cerrar</ThemedText>
-                </Pressable>
+                />
               </View>
 
               <KeyboardAvoidingView
@@ -804,20 +744,34 @@ export default function CheckpointsScreen() {
                   contentContainerStyle={styles.formContent}
                   keyboardShouldPersistTaps="handled">
                   {formError ? (
-                    <View style={[styles.banner, { borderColor: DANGER }]}>
+                    <View
+                      style={[
+                        styles.banner,
+                        {
+                          borderColor: theme.danger,
+                          backgroundColor: theme.dangerSoft,
+                        },
+                      ]}>
                       <ThemedText
                         type="small"
-                        style={{ color: DANGER, flex: 1 }}>
+                        style={{ color: theme.danger, flex: 1 }}>
                         {formError}
                       </ThemedText>
                     </View>
                   ) : null}
 
                   {formNotice ? (
-                    <View style={[styles.banner, { borderColor: SUCCESS }]}>
+                    <View
+                      style={[
+                        styles.banner,
+                        {
+                          borderColor: theme.success,
+                          backgroundColor: theme.successSoft,
+                        },
+                      ]}>
                       <ThemedText
                         type="small"
-                        style={{ color: SUCCESS, flex: 1 }}>
+                        style={{ color: theme.success, flex: 1 }}>
                         {formNotice}
                       </ThemedText>
                     </View>
@@ -901,17 +855,10 @@ export default function CheckpointsScreen() {
                       { borderColor: theme.backgroundSelected },
                     ]}>
                     <View style={styles.typeCardHeader}>
-                      <View
-                        style={[
-                          styles.badge,
-                          pointBadgeStyle(selectedPointType),
-                        ]}>
-                        <ThemedText
-                          type="small"
-                          style={styles.badgeTextDark}>
-                          Punto {selectedPointType}
-                        </ThemedText>
-                      </View>
+                      <StatusBadge
+                        label={`Punto ${selectedPointType}`}
+                        tone={POINT_TYPE_META[selectedPointType].tone}
+                      />
                     </View>
                     <ThemedText type="small" themeColor="textSecondary">
                       {isNfcCompany
@@ -947,46 +894,22 @@ export default function CheckpointsScreen() {
                       </FormField>
                     ) : (
                       <>
-                        <Pressable
-                          accessibilityRole="button"
+                        <Button
+                          variant="secondary"
+                          label="Capturar GPS actual"
                           accessibilityLabel="Capturar la ubicación GPS actual"
-                          accessibilityState={{
-                            disabled: isSaving || isCapturingGps,
-                            busy: isCapturingGps,
-                          }}
+                          loading={isCapturingGps}
                           disabled={isSaving || isCapturingGps}
                           onPress={() => {
                             void handleCaptureGps();
                           }}
-                          style={({ pressed }) => [
-                            styles.gpsButton,
-                            {
-                              borderColor: ACCENT,
-                              opacity:
-                                isSaving || isCapturingGps
-                                  ? 0.6
-                                  : pressed
-                                    ? 0.8
-                                    : 1,
-                            },
-                          ]}>
-                          {isCapturingGps ? (
-                            <ActivityIndicator color={ACCENT} />
-                          ) : (
-                            <>
-                              <ThemedText
-                                type="smallBold"
-                                style={{ color: ACCENT }}>
-                                Capturar GPS actual
-                              </ThemedText>
-                              <ThemedText
-                                type="small"
-                                themeColor="textSecondary">
-                                Usa la ubicación del dispositivo
-                              </ThemedText>
-                            </>
-                          )}
-                        </Pressable>
+                        />
+                        <ThemedText
+                          type="small"
+                          themeColor="textSecondary"
+                          style={styles.gpsHint}>
+                          Usa la ubicación del dispositivo
+                        </ThemedText>
 
                         <View style={styles.coordinateRow}>
                           <View style={styles.coordinateField}>
@@ -1088,9 +1011,9 @@ export default function CheckpointsScreen() {
                       disabled={isSaving}
                       trackColor={{
                         false: theme.backgroundSelected,
-                        true: ACCENT,
+                        true: theme.accent,
                       }}
-                      thumbColor="#FFFFFF"
+                      thumbColor={theme.onAccent}
                       accessibilityLabel="Punto activo"
                     />
                   </ThemedView>
@@ -1100,55 +1023,28 @@ export default function CheckpointsScreen() {
               <View
                 style={[
                   styles.modalFooter,
-                  { borderTopColor: theme.backgroundSelected },
+                  { borderTopColor: theme.border },
                 ]}>
-                <Pressable
-                  accessibilityRole="button"
+                <Button
+                  variant="secondary"
+                  label="Cancelar"
                   accessibilityLabel="Cancelar edición"
                   disabled={isSaving || isCapturingGps}
                   onPress={closeForm}
-                  style={({ pressed }) => [
-                    styles.footerButton,
-                    {
-                      borderColor: theme.backgroundSelected,
-                      opacity:
-                        isSaving || isCapturingGps ? 0.5 : pressed ? 0.8 : 1,
-                    },
-                  ]}>
-                  <ThemedText type="smallBold">Cancelar</ThemedText>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
+                  style={styles.footerButton}
+                />
+                <Button
+                  label={editing ? 'Guardar cambios' : 'Crear punto'}
                   accessibilityLabel={
                     editing ? 'Guardar cambios del punto' : 'Crear punto'
                   }
-                  accessibilityState={{ disabled: isSaving, busy: isSaving }}
+                  loading={isSaving}
                   disabled={isSaving || isCapturingGps}
                   onPress={() => {
                     void handleSubmit();
                   }}
-                  style={({ pressed }) => [
-                    styles.footerButton,
-                    styles.saveButton,
-                    {
-                      opacity:
-                        isSaving || isCapturingGps
-                          ? 0.65
-                          : pressed
-                            ? 0.85
-                            : 1,
-                    },
-                  ]}>
-                  {isSaving ? (
-                    <ActivityIndicator color="#FFFFFF" />
-                  ) : (
-                    <ThemedText
-                      type="smallBold"
-                      style={styles.saveButtonText}>
-                      {editing ? 'Guardar cambios' : 'Crear punto'}
-                    </ThemedText>
-                  )}
-                </Pressable>
+                  style={styles.footerButton}
+                />
               </View>
             </SafeAreaView>
           </ThemedView>
@@ -1167,11 +1063,15 @@ interface FormFieldProps {
 
 /** Etiqueta + control + ayuda, con el mismo espaciado en todo el formulario. */
 function FormField({ label, hint, required = false, children }: FormFieldProps) {
+  const theme = useTheme();
+
   return (
     <View style={styles.field}>
       <ThemedText type="smallBold">
         {label}
-        {required ? <ThemedText style={{ color: DANGER }}> *</ThemedText> : null}
+        {required ? (
+          <ThemedText style={{ color: theme.danger }}> *</ThemedText>
+        ) : null}
       </ThemedText>
       {children}
       {hint ? (
@@ -1181,13 +1081,6 @@ function FormField({ label, hint, required = false, children }: FormFieldProps) 
       ) : null}
     </View>
   );
-}
-
-function pointBadgeStyle(type: PointType) {
-  return {
-    backgroundColor: type === 'NFC' ? '#EDE9FE' : '#DBEAFE',
-    borderColor: type === 'NFC' ? '#C4B5FD' : '#93C5FD',
-  };
 }
 
 interface CheckpointCardProps {
@@ -1220,9 +1113,15 @@ function CheckpointCard({
         : 'Sin coordenadas GPS (opcional)';
 
   return (
-    <ThemedView
-      type="backgroundElement"
-      style={[styles.card, !checkpoint.is_active && styles.inactiveCard]}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: theme.surfaceElevated,
+          borderColor: theme.border,
+        },
+        !checkpoint.is_active && styles.inactiveCard,
+      ]}>
       <View style={styles.cardHeader}>
         <View style={styles.cardTitleBody}>
           <ThemedText type="smallBold">{checkpoint.name}</ThemedText>
@@ -1231,24 +1130,14 @@ function CheckpointCard({
           </ThemedText>
         </View>
         <View style={styles.cardBadges}>
-          <View style={[styles.badge, pointBadgeStyle(pointType)]}>
-            <ThemedText type="small" style={styles.badgeTextDark}>
-              {pointType}
-            </ThemedText>
-          </View>
-          <View
-            style={[
-              styles.badge,
-              checkpoint.is_active
-                ? styles.activeBadge
-                : styles.inactiveBadge,
-            ]}>
-            <ThemedText
-              type="small"
-              style={checkpoint.is_active ? styles.activeText : styles.inactiveText}>
-              {checkpoint.is_active ? 'Activo' : 'Inactivo'}
-            </ThemedText>
-          </View>
+          <StatusBadge
+            label={POINT_TYPE_META[pointType].shortLabel}
+            tone={POINT_TYPE_META[pointType].tone}
+          />
+          <StatusBadge
+            label={checkpoint.is_active ? 'Activo' : 'Inactivo'}
+            tone={checkpoint.is_active ? 'success' : 'neutral'}
+          />
         </View>
       </View>
 
@@ -1261,7 +1150,7 @@ function CheckpointCard({
           {trackingLabel}
         </ThemedText>
         {pointType === 'QR' && !coordinates ? (
-          <ThemedText type="small" style={{ color: WARNING }}>
+          <ThemedText type="small" style={{ color: theme.warning }}>
             Puede agregar la ubicación desde «Editar» con el botón de GPS.
           </ThemedText>
         ) : null}
@@ -1272,53 +1161,27 @@ function CheckpointCard({
 
       {canManage ? (
         <View style={styles.cardActions}>
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            label="Editar"
             accessibilityLabel={`Editar ${checkpoint.name}`}
             onPress={onEdit}
-            style={({ pressed }) => [
-              styles.cardButton,
-              {
-                borderColor: theme.backgroundSelected,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}>
-            <ThemedText type="smallBold">Editar</ThemedText>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
+          />
+          <Button
+            variant={checkpoint.is_active ? 'danger' : 'primary'}
+            size="sm"
+            label={checkpoint.is_active ? 'Desactivar' : 'Reactivar'}
             accessibilityLabel={`${
               checkpoint.is_active ? 'Desactivar' : 'Reactivar'
             } ${checkpoint.name}`}
-            accessibilityState={{ disabled: isToggling, busy: isToggling }}
+            loading={isToggling}
             disabled={isToggling}
             onPress={onToggle}
-            style={({ pressed }) => [
-              styles.cardButton,
-              {
-                borderColor: checkpoint.is_active
-                  ? theme.backgroundSelected
-                  : SUCCESS,
-                opacity: isToggling ? 0.55 : pressed ? 0.7 : 1,
-              },
-            ]}>
-            {isToggling ? (
-              <ActivityIndicator
-                color={checkpoint.is_active ? DANGER : SUCCESS}
-              />
-            ) : (
-              <ThemedText
-                type="smallBold"
-                style={{
-                  color: checkpoint.is_active ? DANGER : SUCCESS,
-                }}>
-                {checkpoint.is_active ? 'Desactivar' : 'Reactivar'}
-              </ThemedText>
-            )}
-          </Pressable>
+          />
         </View>
       ) : null}
-    </ThemedView>
+    </View>
   );
 }
 
@@ -1349,12 +1212,6 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: Spacing.one,
   },
-  backButton: {
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
   stateContent: {
     flexGrow: 1,
     paddingHorizontal: Spacing.four,
@@ -1373,7 +1230,7 @@ const styles = StyleSheet.create({
   },
   banner: {
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     padding: Spacing.three,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1383,14 +1240,9 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: Spacing.half,
   },
-  bannerAction: {
-    borderWidth: 1,
-    borderRadius: Spacing.one,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.one,
-  },
   singleCompany: {
-    borderRadius: Spacing.two,
+    borderWidth: 1,
+    borderRadius: Radii.md,
     padding: Spacing.three,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1400,16 +1252,6 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: Spacing.half,
   },
-  badge: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: 2,
-    alignSelf: 'flex-start',
-  },
-  badgeTextDark: {
-    color: '#1F2937',
-  },
   filterRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1417,12 +1259,9 @@ const styles = StyleSheet.create({
   },
   filterChip: {
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: Radii.pill,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.one,
-  },
-  filterChipTextSelected: {
-    color: '#FFFFFF',
   },
   countRow: {
     flexDirection: 'row',
@@ -1430,15 +1269,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     flexWrap: 'wrap',
     gap: Spacing.two,
-  },
-  newButton: {
-    backgroundColor: ACCENT,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
-  newButtonText: {
-    color: '#FFFFFF',
   },
   emptyState: {
     alignItems: 'center',
@@ -1451,16 +1281,14 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   loadMoreButton: {
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.three,
-    alignItems: 'center',
     marginTop: Spacing.two,
   },
   card: {
-    borderRadius: Spacing.three,
+    borderWidth: 1,
+    borderRadius: Radii.lg,
     padding: Spacing.three,
     gap: Spacing.two,
+    ...Shadows.card,
   },
   inactiveCard: {
     opacity: 0.72,
@@ -1479,36 +1307,15 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: Spacing.one,
   },
-  activeBadge: {
-    backgroundColor: '#DCFCE7',
-    borderColor: '#86EFAC',
-  },
-  inactiveBadge: {
-    backgroundColor: '#F3F4F6',
-    borderColor: '#D1D5DB',
-  },
-  activeText: {
-    color: SUCCESS,
-  },
-  inactiveText: {
-    color: '#4B5563',
-  },
   metaList: {
     gap: Spacing.half,
   },
   cardActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
+    flexWrap: 'wrap',
     gap: Spacing.two,
     marginTop: Spacing.one,
-  },
-  cardButton: {
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    minWidth: 96,
-    alignItems: 'center',
   },
   modalContainer: {
     flex: 1,
@@ -1528,12 +1335,6 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.three,
     paddingBottom: Spacing.three,
   },
-  closeButton: {
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
   keyboardArea: {
     flex: 1,
   },
@@ -1547,7 +1348,7 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     minHeight: 44,
@@ -1562,7 +1363,7 @@ const styles = StyleSheet.create({
   },
   typeCard: {
     borderWidth: 1,
-    borderRadius: Spacing.three,
+    borderRadius: Radii.lg,
     padding: Spacing.three,
     gap: Spacing.two,
   },
@@ -1571,14 +1372,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  gpsButton: {
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-    alignItems: 'center',
-    gap: Spacing.half,
-    minHeight: 56,
-    justifyContent: 'center',
+  gpsHint: {
+    textAlign: 'center',
   },
   coordinateRow: {
     flexDirection: 'row',
@@ -1588,7 +1383,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   switchRow: {
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     padding: Spacing.three,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1607,19 +1402,6 @@ const styles = StyleSheet.create({
   },
   footerButton: {
     flex: 1,
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.three,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 48,
-  },
-  saveButton: {
-    backgroundColor: ACCENT,
-    borderColor: ACCENT,
-  },
-  saveButtonText: {
-    color: '#FFFFFF',
   },
 });
 

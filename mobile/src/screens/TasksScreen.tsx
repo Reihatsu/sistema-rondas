@@ -24,14 +24,17 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 
 import { getErrorMessage } from '@/api/client';
 import { completeTaskExecution, listDailyTasks } from '@/api/tasks';
 import type { TaskExecution, TaskExecutionStatus } from '@/api/types';
+import { Button } from '@/components/button';
+import { StatusBadge } from '@/components/status-badge';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { TASK_STATUS_META } from '@/constants/labels';
+import { MaxContentWidth, Radii, Shadows, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -40,24 +43,6 @@ import {
   todayIsoDate,
   toIsoDate,
 } from '@/utils/datetime';
-
-const ACCENT = '#208AEF';
-const SUCCESS = '#15803D';
-const DANGER = '#D93025';
-const WARNING = '#B45309';
-const NEUTRAL = '#60646C';
-
-const STATUS_LABELS: Record<TaskExecutionStatus, string> = {
-  PENDING: 'Pendiente',
-  COMPLETED: 'Completada',
-  NOT_COMPLETED: 'No completada',
-};
-
-const STATUS_COLORS: Record<TaskExecutionStatus, string> = {
-  PENDING: WARNING,
-  COMPLETED: SUCCESS,
-  NOT_COMPLETED: DANGER,
-};
 
 type StatusFilter = 'ALL' | TaskExecutionStatus;
 
@@ -77,18 +62,6 @@ function shiftIsoDate(isoDate: string, days: number): string {
   return toIsoDate(date);
 }
 
-function StatusChip({ status }: { status: TaskExecutionStatus }) {
-  const color = STATUS_COLORS[status];
-
-  return (
-    <View style={[styles.statusChip, { backgroundColor: color }]}>
-      <ThemedText type="code" style={styles.onAccent}>
-        {STATUS_LABELS[status]}
-      </ThemedText>
-    </View>
-  );
-}
-
 function TaskCard({
   execution,
   canComplete,
@@ -104,25 +77,26 @@ function TaskCard({
   const isLocked = execution.status === 'NOT_COMPLETED';
   const isPending = execution.status === 'PENDING';
   const borderColor = isLocked
-    ? DANGER
+    ? theme.danger
     : execution.status === 'COMPLETED'
-      ? SUCCESS
-      : theme.backgroundSelected;
+      ? theme.success
+      : theme.border;
+  const statusMeta = TASK_STATUS_META[execution.status];
 
   return (
     <View
       style={[
         styles.card,
         {
-          backgroundColor: theme.backgroundElement,
+          backgroundColor: theme.surfaceElevated,
           borderColor,
         },
       ]}>
       <View style={styles.cardTop}>
-        <ThemedText type="smallBold" style={styles.dueTime}>
+        <ThemedText type="timer" style={styles.dueTime}>
           {formatTime(execution.due_at) || '—'}
         </ThemedText>
-        <StatusChip status={execution.status} />
+        <StatusBadge tone={statusMeta.tone} label={statusMeta.label} />
       </View>
 
       <ThemedText type="smallBold">{execution.task.title}</ThemedText>
@@ -141,7 +115,7 @@ function TaskCard({
       ) : null}
 
       {execution.status === 'COMPLETED' ? (
-        <ThemedText type="small" style={styles.successText}>
+        <ThemedText type="small" style={{ color: theme.success }}>
           Completada por {execution.completed_by?.name ?? 'el guardia'}
           {execution.completed_at
             ? ` a las ${formatTime(execution.completed_at)}`
@@ -151,7 +125,7 @@ function TaskCard({
 
       {isLocked ? (
         <>
-          <ThemedText type="small" style={styles.dangerText}>
+          <ThemedText type="small" style={{ color: theme.danger }}>
             Vencida y bloqueada: solo un supervisor puede corregirla.
           </ThemedText>
           {execution.supervisor_note ? (
@@ -163,27 +137,15 @@ function TaskCard({
       ) : null}
 
       {isPending && canComplete ? (
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          variant="primary"
+          label="Completar tarea"
           accessibilityLabel={`Completar la tarea ${execution.task.title}`}
-          accessibilityState={{ disabled: isCompleting, busy: isCompleting }}
+          loading={isCompleting}
           disabled={isCompleting}
           onPress={() => onComplete(execution)}
-          style={({ pressed }) => [
-            styles.completeButton,
-            {
-              backgroundColor: ACCENT,
-              opacity: isCompleting ? 0.6 : pressed ? 0.85 : 1,
-            },
-          ]}>
-          {isCompleting ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
-          ) : (
-            <ThemedText type="smallBold" style={styles.onAccent}>
-              Completar tarea
-            </ThemedText>
-          )}
-        </Pressable>
+          style={styles.completeButton}
+        />
       ) : null}
     </View>
   );
@@ -192,7 +154,6 @@ function TaskCard({
 export default function TasksScreen() {
   const { user } = useAuth();
   const theme = useTheme();
-  const router = useRouter();
 
   const role = user?.role;
   const canComplete =
@@ -325,22 +286,9 @@ export default function TasksScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
         <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Volver al inicio"
-            hitSlop={8}
-            onPress={() => {
-              router.replace('/' as Href);
-            }}
-            style={styles.backButton}>
-            <ThemedText type="smallBold" style={styles.backLabel}>
-              ‹ Inicio
-            </ThemedText>
-          </Pressable>
-
-          <ThemedText type="code" themeColor="textSecondary">
+          <ThemedText type="label" style={{ color: theme.accentText }}>
             TAREAS DE VIGILANCIA
           </ThemedText>
           <ThemedText type="subtitle">Parte del día</ThemedText>
@@ -352,8 +300,12 @@ export default function TasksScreen() {
         </View>
 
         {notice ? (
-          <View style={[styles.banner, { borderColor: SUCCESS }]}>
-            <ThemedText type="small" style={styles.successText}>
+          <View
+            style={[
+              styles.banner,
+              { borderColor: theme.success, backgroundColor: theme.successSoft },
+            ]}>
+            <ThemedText type="small" style={{ color: theme.success }}>
               {notice}
             </ThemedText>
             <Pressable
@@ -361,7 +313,7 @@ export default function TasksScreen() {
               accessibilityLabel="Cerrar aviso"
               hitSlop={8}
               onPress={() => setNotice(null)}>
-              <ThemedText type="smallBold" style={styles.successText}>
+              <ThemedText type="smallBold" style={{ color: theme.success }}>
                 ✕
               </ThemedText>
             </Pressable>
@@ -369,8 +321,12 @@ export default function TasksScreen() {
         ) : null}
 
         {error ? (
-          <View style={[styles.banner, { borderColor: DANGER }]}>
-            <ThemedText type="small" style={styles.dangerText}>
+          <View
+            style={[
+              styles.banner,
+              { borderColor: theme.danger, backgroundColor: theme.dangerSoft },
+            ]}>
+            <ThemedText type="small" style={{ color: theme.danger }}>
               {error}
             </ThemedText>
             <Pressable
@@ -380,7 +336,7 @@ export default function TasksScreen() {
               onPress={() => {
                 void load('refresh', selectedDate);
               }}>
-              <ThemedText type="smallBold" style={styles.dangerText}>
+              <ThemedText type="smallBold" style={{ color: theme.danger }}>
                 Reintentar
               </ThemedText>
             </Pressable>
@@ -389,7 +345,7 @@ export default function TasksScreen() {
 
         {isLoading ? (
           <View style={styles.centered}>
-            <ActivityIndicator color={ACCENT} />
+            <ActivityIndicator color={theme.accent} />
             <ThemedText type="small" themeColor="textSecondary">
               Generando el parte del día…
             </ThemedText>
@@ -405,7 +361,7 @@ export default function TasksScreen() {
                 onRefresh={() => {
                   void load('refresh', selectedDate);
                 }}
-                tintColor={ACCENT}
+                tintColor={theme.accent}
               />
             }
             ListHeaderComponent={
@@ -421,7 +377,8 @@ export default function TasksScreen() {
                     style={({ pressed }) => [
                       styles.dateButton,
                       {
-                        borderColor: theme.backgroundSelected,
+                        borderColor: theme.border,
+                        backgroundColor: theme.surfaceElevated,
                         opacity: pressed ? 0.8 : 1,
                       },
                     ]}>
@@ -432,7 +389,7 @@ export default function TasksScreen() {
                     <ThemedText type="smallBold">
                       {isToday ? 'Hoy' : formatPlainDate(selectedDate)}
                     </ThemedText>
-                    <ThemedText type="code" themeColor="textSecondary">
+                    <ThemedText type="caption" themeColor="textSecondary">
                       {formatPlainDate(selectedDate)}
                     </ThemedText>
                   </View>
@@ -446,7 +403,8 @@ export default function TasksScreen() {
                     style={({ pressed }) => [
                       styles.dateButton,
                       {
-                        borderColor: theme.backgroundSelected,
+                        borderColor: theme.border,
+                        backgroundColor: theme.surfaceElevated,
                         opacity: pressed ? 0.8 : 1,
                       },
                     ]}>
@@ -460,9 +418,12 @@ export default function TasksScreen() {
                       onPress={() => setSelectedDate(todayIsoDate())}
                       style={({ pressed }) => [
                         styles.todayButton,
-                        { opacity: pressed ? 0.8 : 1 },
+                        {
+                          backgroundColor: theme.accent,
+                          opacity: pressed ? 0.85 : 1,
+                        },
                       ]}>
-                      <ThemedText type="smallBold" style={styles.onAccent}>
+                      <ThemedText type="smallBold" style={{ color: theme.onAccent }}>
                         Hoy
                       </ThemedText>
                     </Pressable>
@@ -473,10 +434,10 @@ export default function TasksScreen() {
                   <ThemedText type="small" themeColor="textSecondary">
                     Pendientes {summary.PENDING}
                   </ThemedText>
-                  <ThemedText type="small" style={styles.successText}>
+                  <ThemedText type="small" style={{ color: theme.success }}>
                     Completadas {summary.COMPLETED}
                   </ThemedText>
-                  <ThemedText type="small" style={styles.dangerText}>
+                  <ThemedText type="small" style={{ color: theme.danger }}>
                     No completadas {summary.NOT_COMPLETED}
                   </ThemedText>
                 </View>
@@ -495,18 +456,16 @@ export default function TasksScreen() {
                         style={({ pressed }) => [
                           styles.filterChip,
                           {
-                            borderColor: isSelected
-                              ? ACCENT
-                              : theme.backgroundSelected,
+                            borderColor: isSelected ? theme.accent : theme.border,
                             backgroundColor: isSelected
-                              ? ACCENT
-                              : theme.backgroundElement,
+                              ? theme.accent
+                              : theme.surfaceElevated,
                             opacity: pressed ? 0.85 : 1,
                           },
                         ]}>
                         <ThemedText
                           type="small"
-                          style={isSelected ? styles.onAccent : undefined}>
+                          style={isSelected ? { color: theme.onAccent } : undefined}>
                           {filter.label}
                         </ThemedText>
                       </Pressable>
@@ -559,19 +518,13 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.four,
     paddingBottom: Spacing.two,
   },
-  backButton: {
-    alignSelf: 'flex-start',
-  },
-  backLabel: {
-    color: ACCENT,
-  },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.three,
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     marginHorizontal: Spacing.four,
@@ -599,7 +552,7 @@ const styles = StyleSheet.create({
   },
   dateButton: {
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     width: 36,
     height: 36,
     alignItems: 'center',
@@ -611,8 +564,7 @@ const styles = StyleSheet.create({
     gap: Spacing.half,
   },
   todayButton: {
-    backgroundColor: ACCENT,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
   },
@@ -628,7 +580,7 @@ const styles = StyleSheet.create({
   },
   filterChip: {
     borderWidth: 1,
-    borderRadius: Spacing.three,
+    borderRadius: Radii.pill,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
   },
@@ -639,9 +591,10 @@ const styles = StyleSheet.create({
   },
   card: {
     borderWidth: 1,
-    borderRadius: Spacing.three,
+    borderRadius: Radii.lg,
     padding: Spacing.three,
     gap: Spacing.two,
+    ...Shadows.card,
   },
   cardTop: {
     flexDirection: 'row',
@@ -653,27 +606,8 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 26,
   },
-  statusChip: {
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.half,
-  },
-  onAccent: {
-    color: '#FFFFFF',
-  },
   completeButton: {
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.three,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
     marginTop: Spacing.one,
-  },
-  successText: {
-    color: SUCCESS,
-  },
-  dangerText: {
-    color: DANGER,
   },
 });
 

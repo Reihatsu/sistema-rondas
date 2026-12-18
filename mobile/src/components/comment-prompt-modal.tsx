@@ -8,7 +8,6 @@
 
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -18,12 +17,10 @@ import {
   View,
 } from 'react-native';
 
+import { Button } from '@/components/button';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { Radii, Shadows, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-
-const ACCENT = '#208AEF';
-const DANGER = '#D93025';
 
 export interface CommentPromptModalProps {
   visible: boolean;
@@ -69,7 +66,6 @@ export function CommentPromptModal({
 
   const trimmed = text.trim();
   const canSubmit = trimmed.length >= minLength && !isSubmitting;
-  const actionColor = destructive ? DANGER : ACCENT;
 
   function handleSubmit() {
     if (canSubmit) {
@@ -81,7 +77,7 @@ export function CommentPromptModal({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.backdrop}>
+        style={[styles.backdrop, { backgroundColor: theme.overlay }]}>
         <Pressable
           style={StyleSheet.absoluteFill}
           accessibilityRole="button"
@@ -89,8 +85,15 @@ export function CommentPromptModal({
           onPress={isSubmitting ? undefined : onCancel}
         />
 
-        <View style={[styles.card, { backgroundColor: theme.backgroundElement }]}>
-          <ThemedText type="smallBold">{title}</ThemedText>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: theme.surfaceElevated,
+              borderColor: theme.border,
+            },
+          ]}>
+          <ThemedText type="heading">{title}</ThemedText>
 
           {description ? (
             <ThemedText type="small" themeColor="textSecondary">
@@ -98,7 +101,7 @@ export function CommentPromptModal({
             </ThemedText>
           ) : null}
 
-          <ThemedText type="code" themeColor="textSecondary">
+          <ThemedText type="label" themeColor="textSecondary">
             {label}
           </ThemedText>
 
@@ -117,61 +120,40 @@ export function CommentPromptModal({
               {
                 color: theme.text,
                 backgroundColor: theme.background,
-                borderColor: theme.backgroundSelected,
+                borderColor: theme.border,
               },
             ]}
           />
 
-          <ThemedText type="code" themeColor="textSecondary" style={styles.counter}>
+          <ThemedText type="caption" themeColor="textSecondary" style={styles.counter}>
             {trimmed.length}/{maxLength}
           </ThemedText>
 
           {error ? (
-            <ThemedText type="small" style={styles.errorText}>
+            <ThemedText type="small" style={{ color: theme.danger }}>
               {error}
             </ThemedText>
           ) : null}
 
           <View style={styles.actions}>
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              variant="secondary"
+              label="Volver"
               accessibilityLabel="Cancelar y volver a la ronda"
-              accessibilityState={{ disabled: isSubmitting }}
               disabled={isSubmitting}
               onPress={onCancel}
-              style={({ pressed }) => [
-                styles.secondaryButton,
-                {
-                  borderColor: theme.backgroundSelected,
-                  opacity: pressed ? 0.75 : 1,
-                },
-              ]}>
-              <ThemedText type="smallBold">Volver</ThemedText>
-            </Pressable>
+              style={styles.secondaryButton}
+            />
 
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              variant={destructive ? 'danger' : 'primary'}
+              label={confirmLabel}
               accessibilityLabel={confirmLabel}
-              accessibilityState={{ disabled: !canSubmit, busy: isSubmitting }}
               disabled={!canSubmit}
+              loading={isSubmitting}
               onPress={handleSubmit}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                {
-                  backgroundColor: canSubmit ? actionColor : theme.backgroundSelected,
-                  opacity: pressed ? 0.85 : 1,
-                },
-              ]}>
-              {isSubmitting ? (
-                <ActivityIndicator color="#FFFFFF" />
-              ) : (
-                <ThemedText
-                  type="smallBold"
-                  style={canSubmit ? styles.onAccent : { color: theme.textSecondary }}>
-                  {confirmLabel}
-                </ThemedText>
-              )}
-            </Pressable>
+              style={styles.primaryButton}
+            />
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -185,20 +167,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     padding: Spacing.four,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
   },
   card: {
     width: '100%',
     maxWidth: 480,
-    borderRadius: Spacing.three,
+    borderWidth: 1,
+    borderRadius: Radii.lg,
     padding: Spacing.four,
     gap: Spacing.two,
+    ...Shadows.floating,
   },
   input: {
     minHeight: 96,
     maxHeight: 180,
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     fontSize: 16,
@@ -207,9 +190,6 @@ const styles = StyleSheet.create({
   counter: {
     textAlign: 'right',
   },
-  errorText: {
-    color: DANGER,
-  },
   actions: {
     flexDirection: 'row',
     gap: Spacing.two,
@@ -217,21 +197,9 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     flex: 1,
-    minHeight: 48,
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   primaryButton: {
     flex: 1.4,
-    minHeight: 48,
-    borderRadius: Spacing.two,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  onAccent: {
-    color: '#FFFFFF',
   },
 });
 

@@ -42,15 +42,17 @@ import type {
   PointType,
   RoundCheckpoint,
   RoundDetail,
-  RoundStatus,
 } from '@/api/types';
+import { Button } from '@/components/button';
 import { CommentPromptModal } from '@/components/comment-prompt-modal';
 import { CompanyPicker } from '@/components/company-picker';
 import { InactivityWarning, RoundTimer } from '@/components/round-timer';
 import { OfflineQueueBanner } from '@/components/offline-queue-banner';
+import { StatusBadge } from '@/components/status-badge';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { ROUND_STATUS_META } from '@/constants/labels';
+import { MaxContentWidth, Radii, Shadows, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useOfflineQueue } from '@/hooks/use-offline-queue';
 import { useTheme } from '@/hooks/use-theme';
@@ -61,33 +63,12 @@ import { canonicalNfcText, describeNfcTagFailure, findCheckpointByNfcTag } from 
 import { isNetworkRequestError } from '@/services/offlineQueue';
 import { formatClock, formatDuration, formatTime, secondsUntil } from '@/utils/datetime';
 
-const ACCENT = '#208AEF';
-const SUCCESS = '#1E7F4F';
-const DANGER = '#D93025';
-const WARNING = '#B26A00';
-
 /** Debe coincidir con `ROUND_INACTIVITY_TIMEOUT_MINUTES` del backend. */
 const INACTIVITY_TIMEOUT_MINUTES = 20;
 /** Se avisa al guardia cuando queda menos de este tiempo. */
 const INACTIVITY_WARNING_SECONDS = 5 * 60;
 
 const EXPIRED_MESSAGE = `La ronda fue cancelada automáticamente por inactividad: transcurrieron más de ${INACTIVITY_TIMEOUT_MINUTES} minutos sin marcaciones.`;
-
-const ROUND_STATUS_LABELS: Record<RoundStatus, string> = {
-  PENDING: 'Pendiente',
-  IN_PROGRESS: 'En curso',
-  PAUSED: 'Pausada',
-  COMPLETED: 'Completada',
-  CANCELLED: 'Cancelada',
-};
-
-const ROUND_STATUS_COLORS: Record<RoundStatus, string> = {
-  PENDING: WARNING,
-  IN_PROGRESS: ACCENT,
-  PAUSED: WARNING,
-  COMPLETED: SUCCESS,
-  CANCELLED: DANGER,
-};
 
 type PromptKind = 'pause' | 'cancel' | 'comment';
 type BusyAction = 'none' | 'starting' | 'pausing' | 'resuming' | 'cancelling' | 'commenting';
@@ -118,16 +99,18 @@ function CheckpointRow({
       style={[
         styles.row,
         {
-          backgroundColor: theme.backgroundElement,
-          borderColor: visited ? SUCCESS : theme.backgroundSelected,
+          backgroundColor: theme.surfaceElevated,
+          borderColor: visited ? theme.success : theme.border,
         },
       ]}>
       <View
         style={[
           styles.indexBadge,
-          { backgroundColor: visited ? SUCCESS : theme.backgroundSelected },
+          { backgroundColor: visited ? theme.success : theme.backgroundSelected },
         ]}>
-        <ThemedText type="smallBold" style={visited ? styles.onAccent : undefined}>
+        <ThemedText
+          type="smallBold"
+          style={visited ? { color: theme.onAccent } : undefined}>
           {visited ? '✓' : index + 1}
         </ThemedText>
       </View>
@@ -168,64 +151,11 @@ function CheckpointRow({
         </View>
       </View>
 
-      <View
-        style={[
-          styles.chip,
-          { backgroundColor: visited ? SUCCESS : theme.backgroundSelected },
-        ]}>
-        <ThemedText type="small" style={visited ? styles.onAccent : undefined}>
-          {visited ? 'Listo' : 'Pendiente'}
-        </ThemedText>
-      </View>
+      <StatusBadge
+        label={visited ? 'Listo' : 'Pendiente'}
+        tone={visited ? 'success' : 'neutral'}
+      />
     </View>
-  );
-}
-
-function ActionButton({
-  label,
-  onPress,
-  variant = 'secondary',
-  disabled = false,
-  loading = false,
-}: {
-  label: string;
-  onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'danger';
-  disabled?: boolean;
-  loading?: boolean;
-}) {
-  const theme = useTheme();
-  const isPrimary = variant === 'primary';
-  const isDanger = variant === 'danger';
-  const textColor = isPrimary ? '#FFFFFF' : isDanger ? DANGER : theme.text;
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled, busy: loading }}
-      disabled={disabled}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.actionButton,
-        {
-          borderColor: isPrimary
-            ? ACCENT
-            : isDanger
-              ? DANGER
-              : theme.backgroundSelected,
-          backgroundColor: isPrimary ? ACCENT : theme.backgroundElement,
-          opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
-        },
-      ]}>
-      {loading ? (
-        <ActivityIndicator size="small" color={textColor} />
-      ) : (
-        <ThemedText type="smallBold" style={{ color: textColor }}>
-          {label}
-        </ThemedText>
-      )}
-    </Pressable>
   );
 }
 
@@ -672,9 +602,9 @@ export default function RondasScreen() {
 
   const nfcToneColor =
     nfcReaderStatus === 'error' || nfcFeedback?.tone === 'error'
-      ? DANGER
+      ? theme.danger
       : nfcReaderStatus === 'listening'
-        ? ACCENT
+        ? theme.accent
         : theme.textSecondary;
 
   const nfcStatusLabel =
@@ -724,15 +654,6 @@ export default function RondasScreen() {
   function openHistory() {
     // `Href` evita depender del archivo generado de rutas tipadas de Expo.
     router.push('/historial' as Href);
-  }
-
-  function goHome() {
-    if (router.canGoBack()) {
-      router.back();
-      return;
-    }
-
-    router.replace('/');
   }
 
   function openPrompt(kind: PromptKind) {
@@ -869,7 +790,7 @@ export default function RondasScreen() {
     if (isLoading) {
       return (
         <View style={styles.centered}>
-          <ActivityIndicator color={ACCENT} size="large" />
+          <ActivityIndicator color={theme.accent} size="large" />
           <ThemedText type="small" themeColor="textSecondary">
             Cargando su ronda…
           </ThemedText>
@@ -894,22 +815,19 @@ export default function RondasScreen() {
               onRefresh={() => {
                 void load('refresh');
               }}
-              tintColor={ACCENT}
-              colors={[ACCENT]}
+              tintColor={theme.accent}
+              colors={[theme.accent]}
             />
           }
           ListHeaderComponent={
             <View style={styles.header}>
               <View style={styles.statusRow}>
-                <View
-                  style={[
-                    styles.statusChip,
-                    { backgroundColor: ROUND_STATUS_COLORS[round.status] },
-                  ]}>
-                  <ThemedText type="smallBold" style={styles.onAccent}>
-                    {ROUND_STATUS_LABELS[round.status] ?? round.status}
-                  </ThemedText>
-                </View>
+                <StatusBadge
+                  label={
+                    ROUND_STATUS_META[round.status]?.label ?? round.status
+                  }
+                  tone={ROUND_STATUS_META[round.status]?.tone ?? 'neutral'}
+                />
                 <ThemedText type="small" themeColor="textSecondary">
                   {visited} de {total} visitados
                 </ThemedText>
@@ -957,7 +875,9 @@ export default function RondasScreen() {
                     styles.progressFill,
                     {
                       width: `${progressPercent}%`,
-                      backgroundColor: allVisited ? SUCCESS : ACCENT,
+                      backgroundColor: allVisited
+                        ? theme.success
+                        : theme.accent,
                     },
                   ]}
                 />
@@ -965,16 +885,30 @@ export default function RondasScreen() {
 
 
               {error ? (
-                <View style={[styles.banner, { borderColor: DANGER }]}>
-                  <ThemedText type="small" style={styles.dangerText}>
+                <View
+                  style={[
+                    styles.banner,
+                    {
+                      borderColor: theme.danger,
+                      backgroundColor: theme.dangerSoft,
+                    },
+                  ]}>
+                  <ThemedText type="small" style={{ color: theme.danger }}>
                     {error}
                   </ThemedText>
                 </View>
               ) : null}
 
               {isPaused ? (
-                <View style={[styles.banner, { borderColor: WARNING }]}>
-                  <ThemedText type="small" style={styles.warningText}>
+                <View
+                  style={[
+                    styles.banner,
+                    {
+                      borderColor: theme.warning,
+                      backgroundColor: theme.warningSoft,
+                    },
+                  ]}>
+                  <ThemedText type="small" style={{ color: theme.warning }}>
                     Ronda pausada. Reanúdela para continuar el recorrido y el
                     cronómetro desde donde lo dejó.
                   </ThemedText>
@@ -982,22 +916,36 @@ export default function RondasScreen() {
               ) : null}
 
               {isCompleted ? (
-                <View style={[styles.banner, { borderColor: SUCCESS }]}>
-                  <ThemedText type="smallBold" style={styles.successText}>
+                <View
+                  style={[
+                    styles.banner,
+                    {
+                      borderColor: theme.success,
+                      backgroundColor: theme.successSoft,
+                    },
+                  ]}>
+                  <ThemedText type="smallBold" style={{ color: theme.success }}>
                     ¡Felicidades! Completaste todos los puntos de la ronda.
                   </ThemedText>
-                  <ThemedText type="small" style={styles.successText}>
+                  <ThemedText type="small" style={{ color: theme.success }}>
                     Tiempo total: {formatDuration(round.elapsed_seconds)}.
                   </ThemedText>
                 </View>
               ) : null}
 
               {isCancelled ? (
-                <View style={[styles.banner, { borderColor: DANGER }]}>
-                  <ThemedText type="smallBold" style={styles.dangerText}>
+                <View
+                  style={[
+                    styles.banner,
+                    {
+                      borderColor: theme.danger,
+                      backgroundColor: theme.dangerSoft,
+                    },
+                  ]}>
+                  <ThemedText type="smallBold" style={{ color: theme.danger }}>
                     Ronda cancelada
                   </ThemedText>
-                  <ThemedText type="small" style={styles.dangerText}>
+                  <ThemedText type="small" style={{ color: theme.danger }}>
                     {round.cancel_reason ?? 'La ronda se cerró sin completar.'}
                   </ThemedText>
                 </View>
@@ -1005,44 +953,60 @@ export default function RondasScreen() {
 
               <View style={styles.actionsRow}>
                 {isInProgress ? (
-                  <ActionButton
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     label="Pausar"
                     onPress={() => openPrompt('pause')}
                     disabled={busyAction !== 'none'}
+                    style={styles.actionButton}
                   />
                 ) : null}
 
                 {isPaused ? (
-                  <ActionButton
-                    label="Reanudar"
+                  <Button
                     variant="primary"
+                    size="sm"
+                    label="Reanudar"
                     onPress={() => {
                       void handleResume();
                     }}
                     loading={busyAction === 'resuming'}
                     disabled={busyAction !== 'none'}
+                    style={styles.actionButton}
                   />
                 ) : null}
 
                 {isInProgress || isPaused ? (
-                  <ActionButton
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     label="Comentario"
                     onPress={() => openPrompt('comment')}
                     disabled={busyAction !== 'none'}
+                    style={styles.actionButton}
                   />
                 ) : null}
 
                 {isInProgress || isPaused ? (
-                  <ActionButton
-                    label="Cancelar"
+                  <Button
                     variant="danger"
+                    size="sm"
+                    label="Cancelar"
                     onPress={() => openPrompt('cancel')}
                     disabled={busyAction !== 'none'}
+                    style={styles.actionButton}
                   />
                 ) : null}
 
                 {isCompleted || isCancelled ? (
-                  <ActionButton label="Ver historial" onPress={openHistory} />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    label="Ver historial"
+                    onPress={openHistory}
+                    style={styles.actionButton}
+                  />
                 ) : null}
               </View>
 
@@ -1050,7 +1014,10 @@ export default function RondasScreen() {
                 <View
                   style={[
                     styles.notes,
-                    { backgroundColor: theme.backgroundElement },
+                    {
+                      backgroundColor: theme.surfaceElevated,
+                      borderColor: theme.border,
+                    },
                   ]}>
                   <ThemedText type="smallBold">
                     Comentarios y observaciones
@@ -1086,7 +1053,11 @@ export default function RondasScreen() {
 
       return (
         <View style={styles.centered}>
-          <ThemedView type="backgroundElement" style={styles.stateCard}>
+          <ThemedView
+            style={[
+              styles.stateCard,
+              { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+            ]}>
             <ThemedText type="smallBold">
               {completed
                 ? '¡Felicidades, ronda completada!'
@@ -1126,20 +1097,20 @@ export default function RondasScreen() {
               </ThemedText>
             )}
 
-            <ActionButton
-              label="Iniciar Nueva Ronda"
+            <Button
               variant="primary"
+              label="Iniciar Nueva Ronda"
               onPress={() => {
                 void handleStartNewRound();
               }}
               loading={busyAction === 'starting'}
               disabled={busyAction !== 'none' || companies.length === 0}
             />
-            <ActionButton
+            <Button
+              variant="secondary"
               label="Ver historial de rondas"
               onPress={openHistory}
             />
-            <ActionButton label="Volver al inicio" onPress={goHome} />
           </ThemedView>
         </View>
       );
@@ -1147,7 +1118,11 @@ export default function RondasScreen() {
 
     return (
       <View style={styles.centered}>
-        <ThemedView type="backgroundElement" style={styles.stateCard}>
+        <ThemedView
+          style={[
+            styles.stateCard,
+            { backgroundColor: theme.surfaceElevated, borderColor: theme.border },
+          ]}>
           <ThemedText type="smallBold">Sin ronda activa</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             Inicie una ronda nueva para comenzar el recorrido. Se asignarán los
@@ -1169,30 +1144,41 @@ export default function RondasScreen() {
           )}
 
           {error ? (
-            <View style={[styles.banner, { borderColor: DANGER }]}>
-              <ThemedText type="small" style={styles.dangerText}>
+            <View
+              style={[
+                styles.banner,
+                {
+                  borderColor: theme.danger,
+                  backgroundColor: theme.dangerSoft,
+                },
+              ]}>
+              <ThemedText type="small" style={{ color: theme.danger }}>
                 {error}
               </ThemedText>
             </View>
           ) : null}
 
-          <ActionButton
-            label="Iniciar Nueva Ronda"
+          <Button
             variant="primary"
+            label="Iniciar Nueva Ronda"
             onPress={() => {
               void handleStartNewRound();
             }}
             loading={busyAction === 'starting'}
             disabled={busyAction !== 'none' || companies.length === 0}
           />
-          <ActionButton label="Ver historial de rondas" onPress={openHistory} />
-          <ActionButton
+          <Button
+            variant="secondary"
+            label="Ver historial de rondas"
+            onPress={openHistory}
+          />
+          <Button
+            variant="secondary"
             label="Actualizar"
             onPress={() => {
               void load('refresh');
             }}
           />
-          <ActionButton label="Volver al inicio" onPress={goHome} />
         </ThemedView>
       </View>
     );
@@ -1201,31 +1187,18 @@ export default function RondasScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
         <View style={styles.topBar}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Volver al inicio"
-            hitSlop={8}
-            onPress={goHome}>
-            <ThemedText type="smallBold" style={styles.linkText}>
-              ‹ Inicio
-            </ThemedText>
-          </Pressable>
+          <ThemedText type="heading">Rondas</ThemedText>
 
-          <ThemedText type="code" themeColor="textSecondary">
-            MÓDULO GUARDIA
-          </ThemedText>
-
-          <Pressable
-            accessibilityRole="button"
+          <Button
+            variant="ghost"
+            size="sm"
+            label="Historial"
             accessibilityLabel="Abrir el historial de rondas"
             hitSlop={8}
-            onPress={openHistory}>
-            <ThemedText type="smallBold" style={styles.linkText}>
-              Historial
-            </ThemedText>
-          </Pressable>
+            onPress={openHistory}
+          />
         </View>
 
         <View style={styles.offlineBanner}>
@@ -1246,13 +1219,17 @@ export default function RondasScreen() {
             style={({ pressed }) => [
               styles.fab,
               {
-                backgroundColor: canScan ? ACCENT : theme.backgroundSelected,
+                backgroundColor: canScan
+                  ? theme.accentPressed
+                  : theme.backgroundSelected,
                 opacity: pressed ? 0.85 : 1,
               },
             ]}>
             <ThemedText
               type="smallBold"
-              style={canScan ? styles.onAccent : { color: theme.textSecondary }}>
+              style={
+                canScan ? { color: theme.onAccent } : { color: theme.textSecondary }
+              }>
               {allVisited
                 ? 'Ronda completa'
                 : total === 0
@@ -1272,13 +1249,13 @@ export default function RondasScreen() {
               styles.fab,
               styles.nfcDock,
               {
-                backgroundColor: theme.backgroundElement,
+                backgroundColor: theme.surfaceElevated,
                 borderColor: nfcToneColor,
               },
             ]}>
             <View style={styles.nfcStatusRow}>
               {nfcReaderStatus === 'starting' ? (
-                <ActivityIndicator size="small" color={ACCENT} />
+                <ActivityIndicator size="small" color={theme.accent} />
               ) : (
                 <View
                   style={[styles.nfcDot, { backgroundColor: nfcToneColor }]}
@@ -1299,9 +1276,9 @@ export default function RondasScreen() {
                   {
                     color:
                       nfcFeedback.tone === 'error'
-                        ? DANGER
+                        ? theme.danger
                         : nfcFeedback.tone === 'success'
-                          ? SUCCESS
+                          ? theme.success
                           : theme.textSecondary,
                   },
                 ]}>
@@ -1310,18 +1287,14 @@ export default function RondasScreen() {
             ) : null}
 
             {nfcReaderStatus === 'error' ? (
-              <Pressable
-                accessibilityRole="button"
+              <Button
+                variant="secondary"
+                size="sm"
+                label="Reintentar lector"
                 accessibilityLabel="Reintentar lector NFC"
                 onPress={() => setNfcRetryToken((value) => value + 1)}
-                style={({ pressed }) => [
-                  styles.nfcRetry,
-                  { borderColor: DANGER, opacity: pressed ? 0.7 : 1 },
-                ]}>
-                <ThemedText type="smallBold" style={styles.dangerText}>
-                  Reintentar lector
-                </ThemedText>
-              </Pressable>
+                style={styles.nfcRetry}
+              />
             ) : null}
           </View>
         ) : null}
@@ -1410,9 +1383,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.three,
   },
-  linkText: {
-    color: ACCENT,
-  },
   offlineBanner: {
     paddingHorizontal: Spacing.four,
     paddingBottom: Spacing.two,
@@ -1426,11 +1396,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.two,
   },
-  statusChip: {
-    borderRadius: 999,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.half,
-  },
   progressTrack: {
     height: 8,
     borderRadius: 4,
@@ -1442,18 +1407,9 @@ const styles = StyleSheet.create({
   },
   banner: {
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     padding: Spacing.two,
     gap: Spacing.half,
-  },
-  dangerText: {
-    color: DANGER,
-  },
-  warningText: {
-    color: WARNING,
-  },
-  successText: {
-    color: SUCCESS,
   },
   sectionTitle: {
     marginTop: Spacing.three,
@@ -1474,8 +1430,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.three,
     borderWidth: 1,
-    borderRadius: Spacing.three,
+    borderRadius: Radii.lg,
     padding: Spacing.three,
+    ...Shadows.card,
   },
   indexBadge: {
     width: 32,
@@ -1494,14 +1451,6 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     marginTop: Spacing.half,
   },
-  chip: {
-    borderRadius: 999,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.half,
-  },
-  onAccent: {
-    color: '#FFFFFF',
-  },
   centered: {
     flex: 1,
     alignItems: 'center',
@@ -1512,9 +1461,11 @@ const styles = StyleSheet.create({
   stateCard: {
     width: '100%',
     maxWidth: 480,
-    borderRadius: Spacing.three,
+    borderWidth: 1,
+    borderRadius: Radii.xl,
     padding: Spacing.four,
     gap: Spacing.three,
+    ...Shadows.card,
   },
   actionsRow: {
     flexDirection: 'row',
@@ -1523,16 +1474,11 @@ const styles = StyleSheet.create({
     marginTop: Spacing.two,
   },
   actionButton: {
-    minHeight: 44,
     minWidth: 96,
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: Spacing.three,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   notes: {
-    borderRadius: Spacing.two,
+    borderWidth: 1,
+    borderRadius: Radii.md,
     padding: Spacing.three,
     gap: Spacing.half,
   },
@@ -1547,15 +1493,11 @@ const styles = StyleSheet.create({
     right: Spacing.four,
     bottom: Spacing.four,
     minHeight: 56,
-    borderRadius: Spacing.three,
+    borderRadius: Radii.lg,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.three,
-    elevation: 6,
-    shadowColor: '#000000',
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
+    ...Shadows.floating,
   },
   nfcDock: {
     alignItems: 'stretch',
@@ -1586,12 +1528,6 @@ const styles = StyleSheet.create({
   nfcRetry: {
     alignSelf: 'center',
     marginTop: Spacing.half,
-    minHeight: 36,
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: Spacing.three,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
 });
 

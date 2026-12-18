@@ -1,5 +1,5 @@
 /**
- * Ruta autenticada `/`: pantalla de bienvenida del usuario.
+ * Ruta autenticada `/`: pantalla de inicio del usuario.
  */
 
 import HomeScreen from '@/screens/HomeScreen';

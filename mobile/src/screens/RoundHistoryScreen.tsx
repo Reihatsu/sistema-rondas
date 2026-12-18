@@ -21,38 +21,20 @@ import { useFocusEffect, useRouter } from 'expo-router';
 
 import { getErrorMessage } from '@/api/client';
 import { listRoundHistory, resumeRound } from '@/api/rounds';
-import type { RoundDetail, RoundStatus } from '@/api/types';
+import type { RoundDetail } from '@/api/types';
+import { Button } from '@/components/button';
 import { CompanyPicker } from '@/components/company-picker';
 import { OfflineQueueBanner } from '@/components/offline-queue-banner';
+import { StatusBadge } from '@/components/status-badge';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { ROUND_STATUS_META } from '@/constants/labels';
+import { MaxContentWidth, Radii, Shadows, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDateTime, formatDuration, formatTime } from '@/utils/datetime';
 
-const ACCENT = '#208AEF';
-const SUCCESS = '#1E7F4F';
-const DANGER = '#D93025';
-const WARNING = '#B26A00';
-
 const PAGE_SIZE = 20;
-
-const STATUS_LABELS: Record<RoundStatus, string> = {
-  PENDING: 'Pendiente',
-  IN_PROGRESS: 'En curso',
-  PAUSED: 'Pausada',
-  COMPLETED: 'Completada',
-  CANCELLED: 'Cancelada',
-};
-
-const STATUS_COLORS: Record<RoundStatus, string> = {
-  PENDING: WARNING,
-  IN_PROGRESS: ACCENT,
-  PAUSED: WARNING,
-  COMPLETED: SUCCESS,
-  CANCELLED: DANGER,
-};
 
 type FilterValue = 'ALL' | 'PAUSED' | 'COMPLETED' | 'CANCELLED';
 type RangeValue = '24H' | 'ALL';
@@ -79,22 +61,26 @@ function HistoryCard({
   onContinue: (round: RoundDetail) => void;
 }) {
   const theme = useTheme();
-  const color = STATUS_COLORS[round.status];
+  const statusMeta = ROUND_STATUS_META[round.status];
   const isPaused = round.status === 'PAUSED';
+  const borderColor =
+    round.status === 'CANCELLED'
+      ? theme.danger
+      : isPaused || round.status === 'PENDING'
+        ? theme.warning
+        : round.status === 'COMPLETED'
+          ? theme.success
+          : theme.accent;
 
   return (
     <View
       style={[
         styles.card,
-        { backgroundColor: theme.backgroundElement, borderColor: color },
+        { backgroundColor: theme.surfaceElevated, borderColor },
       ]}>
       <View style={styles.cardTop}>
-        <View style={[styles.statusChip, { backgroundColor: color }]}>
-          <ThemedText type="smallBold" style={styles.onAccent}>
-            {STATUS_LABELS[round.status]}
-          </ThemedText>
-        </View>
-        <ThemedText type="code" themeColor="textSecondary">
+        <StatusBadge tone={statusMeta.tone} label={statusMeta.label} />
+        <ThemedText type="caption" themeColor="textSecondary">
           Ronda #{round.id}
         </ThemedText>
       </View>
@@ -103,7 +89,7 @@ function HistoryCard({
         {round.company?.name ?? 'Mi ronda'}
       </ThemedText>
 
-      <ThemedText type="code" themeColor="textSecondary">
+      <ThemedText type="caption" themeColor="textSecondary">
         {formatDateTime(round.start_time ?? round.created_at)} ·{' '}
         {formatDuration(round.elapsed_seconds)}
       </ThemedText>
@@ -114,40 +100,28 @@ function HistoryCard({
         </ThemedText>
 
         {isPaused && round.paused_at ? (
-          <ThemedText type="small" style={styles.warningText}>
+          <ThemedText type="small" style={{ color: theme.warning }}>
             En pausa desde {formatTime(round.paused_at)}
           </ThemedText>
         ) : null}
       </View>
 
       {round.cancel_reason ? (
-        <ThemedText type="small" style={styles.dangerText}>
+        <ThemedText type="small" style={{ color: theme.danger }}>
           Motivo: {round.cancel_reason}
         </ThemedText>
       ) : null}
 
       {isPaused ? (
-        <Pressable
-          accessibilityRole="button"
+        <Button
+          variant="primary"
+          label="Continuar ronda"
           accessibilityLabel={`Continuar la ronda ${round.id}`}
-          accessibilityState={{ disabled: isResuming, busy: isResuming }}
+          loading={isResuming}
           disabled={isResuming}
           onPress={() => onContinue(round)}
-          style={({ pressed }) => [
-            styles.continueButton,
-            {
-              backgroundColor: ACCENT,
-              opacity: isResuming ? 0.6 : pressed ? 0.85 : 1,
-            },
-          ]}>
-          {isResuming ? (
-            <ActivityIndicator color="#FFFFFF" size="small" />
-          ) : (
-            <ThemedText type="smallBold" style={styles.onAccent}>
-              Continuar ronda
-            </ThemedText>
-          )}
-        </Pressable>
+          style={styles.continueButton}
+        />
       ) : null}
     </View>
   );
@@ -278,7 +252,7 @@ export default function RoundHistoryScreen() {
   }
 
   function openActiveRound() {
-    router.push('/rondas');
+    router.navigate('/rondas');
   }
 
   async function handleContinue(round: RoundDetail) {
@@ -290,7 +264,7 @@ export default function RoundHistoryScreen() {
 
     try {
       await resumeRound(round.id);
-      router.push('/rondas');
+      router.navigate('/rondas');
     } catch (resumeError) {
       Alert.alert(
         'No se pudo continuar la ronda',
@@ -306,7 +280,7 @@ export default function RoundHistoryScreen() {
     if (isLoading) {
       return (
         <View style={styles.centered}>
-          <ActivityIndicator color={ACCENT} size="large" />
+          <ActivityIndicator color={theme.accent} size="large" />
           <ThemedText type="small" themeColor="textSecondary">
             Cargando el historial…
           </ThemedText>
@@ -336,8 +310,8 @@ export default function RoundHistoryScreen() {
             onRefresh={() => {
               void load('refresh', 1, filter, range, companyFilterId);
             }}
-            tintColor={ACCENT}
-            colors={[ACCENT]}
+            tintColor={theme.accent}
+            colors={[theme.accent]}
           />
         }
         ListHeaderComponent={
@@ -351,7 +325,7 @@ export default function RoundHistoryScreen() {
 
             {companies.length > 0 ? (
               <>
-                <ThemedText type="code" themeColor="textSecondary">
+                <ThemedText type="label" themeColor="textSecondary">
                   EMPRESA
                 </ThemedText>
 
@@ -367,7 +341,7 @@ export default function RoundHistoryScreen() {
               </>
             ) : null}
 
-            <ThemedText type="code" themeColor="textSecondary">
+            <ThemedText type="label" themeColor="textSecondary">
               PERIODO
             </ThemedText>
 
@@ -386,16 +360,16 @@ export default function RoundHistoryScreen() {
                       styles.filterChip,
                       {
                         backgroundColor: selected
-                          ? ACCENT
-                          : theme.backgroundElement,
-                        borderColor: selected
-                          ? ACCENT
-                          : theme.backgroundSelected,
+                          ? theme.accent
+                          : theme.surfaceElevated,
+                        borderColor: selected ? theme.accent : theme.border,
                       },
                     ]}>
                     <ThemedText
                       type="small"
-                      style={selected ? styles.onAccent : undefined}>
+                      style={
+                        selected ? { color: theme.onAccent } : undefined
+                      }>
                       {item.label}
                     </ThemedText>
                   </Pressable>
@@ -403,7 +377,7 @@ export default function RoundHistoryScreen() {
               })}
             </View>
 
-            <ThemedText type="code" themeColor="textSecondary">
+            <ThemedText type="label" themeColor="textSecondary">
               ESTADO
             </ThemedText>
 
@@ -422,16 +396,16 @@ export default function RoundHistoryScreen() {
                       styles.filterChip,
                       {
                         backgroundColor: selected
-                          ? ACCENT
-                          : theme.backgroundElement,
-                        borderColor: selected
-                          ? ACCENT
-                          : theme.backgroundSelected,
+                          ? theme.accent
+                          : theme.surfaceElevated,
+                        borderColor: selected ? theme.accent : theme.border,
                       },
                     ]}>
                     <ThemedText
                       type="small"
-                      style={selected ? styles.onAccent : undefined}>
+                      style={
+                        selected ? { color: theme.onAccent } : undefined
+                      }>
                       {item.label}
                     </ThemedText>
                   </Pressable>
@@ -440,8 +414,15 @@ export default function RoundHistoryScreen() {
             </View>
 
             {error ? (
-              <View style={[styles.banner, { borderColor: DANGER }]}>
-                <ThemedText type="small" style={styles.dangerText}>
+              <View
+                style={[
+                  styles.banner,
+                  {
+                    borderColor: theme.danger,
+                    backgroundColor: theme.dangerSoft,
+                  },
+                ]}>
+                <ThemedText type="small" style={{ color: theme.danger }}>
                   {error}
                 </ThemedText>
               </View>
@@ -476,9 +457,12 @@ export default function RoundHistoryScreen() {
                 }}
                 style={({ pressed }) => [
                   styles.retryButton,
-                  { borderColor: ACCENT, opacity: pressed ? 0.75 : 1 },
+                  {
+                    borderColor: theme.accent,
+                    backgroundColor: pressed ? theme.accentSoft : 'transparent',
+                  },
                 ]}>
-                <ThemedText type="smallBold" style={styles.linkText}>
+                <ThemedText type="smallBold" style={{ color: theme.accentText }}>
                   Reintentar
                 </ThemedText>
               </Pressable>
@@ -487,28 +471,17 @@ export default function RoundHistoryScreen() {
         }
         ListFooterComponent={
           rounds.length < total ? (
-            <Pressable
-              accessibilityRole="button"
+            <Button
+              variant="secondary"
+              label="Cargar más rondas"
               accessibilityLabel="Cargar más rondas"
-              accessibilityState={{ disabled: isLoadingMore, busy: isLoadingMore }}
+              loading={isLoadingMore}
               disabled={isLoadingMore}
               onPress={() => {
                 void load('more', page + 1, filter, range, companyFilterId);
               }}
-              style={({ pressed }) => [
-                styles.loadMoreButton,
-                {
-                  borderColor: theme.backgroundSelected,
-                  backgroundColor: theme.backgroundElement,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}>
-              {isLoadingMore ? (
-                <ActivityIndicator color={ACCENT} size="small" />
-              ) : (
-                <ThemedText type="smallBold">Cargar más rondas</ThemedText>
-              )}
-            </Pressable>
+              style={styles.loadMoreButton}
+            />
           ) : undefined
         }
       />
@@ -521,15 +494,15 @@ export default function RoundHistoryScreen() {
         <View style={styles.topBar}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Volver al inicio"
+            accessibilityLabel="Volver"
             hitSlop={8}
             onPress={goHome}>
-            <ThemedText type="smallBold" style={styles.linkText}>
-              ‹ Inicio
+            <ThemedText type="smallBold" style={{ color: theme.accentText }}>
+              ‹ Volver
             </ThemedText>
           </Pressable>
 
-          <ThemedText type="code" themeColor="textSecondary">
+          <ThemedText type="label" themeColor="textSecondary">
             HISTORIAL
           </ThemedText>
 
@@ -538,7 +511,7 @@ export default function RoundHistoryScreen() {
             accessibilityLabel="Ir a la ronda activa"
             hitSlop={8}
             onPress={openActiveRound}>
-            <ThemedText type="smallBold" style={styles.linkText}>
+            <ThemedText type="smallBold" style={{ color: theme.accentText }}>
               Mi ronda
             </ThemedText>
           </Pressable>
@@ -574,9 +547,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.three,
   },
-  linkText: {
-    color: ACCENT,
-  },
   offlineBanner: {
     paddingHorizontal: Spacing.four,
     paddingBottom: Spacing.two,
@@ -589,24 +559,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.two,
-    marginTop: Spacing.two,
+    marginTop: Spacing.half,
   },
   filterChip: {
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: Radii.pill,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.one,
   },
   banner: {
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.md,
     padding: Spacing.two,
-  },
-  dangerText: {
-    color: DANGER,
-  },
-  warningText: {
-    color: WARNING,
   },
   listContent: {
     paddingHorizontal: Spacing.four,
@@ -632,39 +596,27 @@ const styles = StyleSheet.create({
   },
   retryButton: {
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: Radii.pill,
     paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.two,
     marginTop: Spacing.two,
   },
   loadMoreButton: {
-    borderWidth: 1,
-    borderRadius: Spacing.three,
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginTop: Spacing.three,
   },
   card: {
     borderWidth: 1,
-    borderRadius: Spacing.three,
+    borderRadius: Radii.lg,
     padding: Spacing.three,
-    gap: Spacing.half,
+    gap: Spacing.one,
+    ...Shadows.card,
   },
   cardTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.two,
-    marginBottom: Spacing.half,
-  },
-  statusChip: {
-    borderRadius: 999,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.half,
-  },
-  onAccent: {
-    color: '#FFFFFF',
+    marginBottom: Spacing.one,
   },
   metaRow: {
     flexDirection: 'row',
@@ -673,10 +625,6 @@ const styles = StyleSheet.create({
     marginTop: Spacing.half,
   },
   continueButton: {
-    minHeight: 44,
-    borderRadius: Spacing.two,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginTop: Spacing.two,
   },
 });

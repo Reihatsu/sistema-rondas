@@ -9,13 +9,9 @@
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Fonts, Spacing } from '@/constants/theme';
+import { Fonts, Radii, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { formatClock } from '@/utils/datetime';
-
-const ACCENT = '#208AEF';
-const WARNING = '#B26A00';
-const DANGER = '#D93025';
-const MUTED = '#60646C';
 
 export function RoundTimer({
   elapsedSeconds,
@@ -26,15 +22,20 @@ export function RoundTimer({
   isPaused: boolean;
   caption: string;
 }) {
+  const theme = useTheme();
+
   return (
     <View style={styles.container}>
-      <ThemedText type="code" themeColor="textSecondary">
+      <ThemedText type="label" themeColor="textSecondary">
         CRONÓMETRO DE LA RONDA
       </ThemedText>
 
       <ThemedText
         accessibilityLabel={`Tiempo de ronda ${formatClock(elapsedSeconds)}`}
-        style={[styles.clock, { color: isPaused ? MUTED : ACCENT }]}>
+        style={[
+          styles.clock,
+          { color: isPaused ? theme.muted : theme.accentText },
+        ]}>
         {formatClock(elapsedSeconds)}
       </ThemedText>
 
@@ -53,14 +54,16 @@ export function InactivityWarning({
   remainingSeconds: number;
   timeoutMinutes: number;
 }) {
+  const theme = useTheme();
   const urgent = remainingSeconds <= 120;
-  const color = urgent ? DANGER : WARNING;
+  const color = urgent ? theme.danger : theme.warning;
+  const backgroundColor = urgent ? theme.dangerSoft : theme.warningSoft;
   const minutes = Math.floor(remainingSeconds / 60);
   const seconds = remainingSeconds % 60;
   const remainingText = `${minutes}:${String(seconds).padStart(2, '0')}`;
 
   return (
-    <View style={[styles.warning, { borderColor: color }]}>
+    <View style={[styles.warning, { borderColor: color, backgroundColor }]}>
       <ThemedText type="smallBold" style={{ color }}>
         {urgent ? 'Ronda a punto de cancelarse' : 'Aviso de inactividad'}
       </ThemedText>
@@ -75,20 +78,21 @@ export function InactivityWarning({
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    gap: Spacing.half,
+    gap: Spacing.one,
     paddingVertical: Spacing.two,
   },
   clock: {
     fontFamily: Fonts.mono,
-    fontSize: 46,
-    lineHeight: 54,
+    fontSize: 44,
+    lineHeight: 52,
     fontWeight: '700',
     letterSpacing: 1,
+    fontVariant: ['tabular-nums'],
   },
   warning: {
     borderWidth: 1,
-    borderRadius: Spacing.two,
-    padding: Spacing.two,
-    gap: Spacing.half,
+    borderRadius: Radii.md,
+    padding: Spacing.three,
+    gap: Spacing.one,
   },
 });

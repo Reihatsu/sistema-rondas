@@ -17,13 +17,9 @@ import {
 
 import { getErrorMessage } from '@/api/client';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { Radii, Spacing } from '@/constants/theme';
 import { useOfflineQueue } from '@/hooks/use-offline-queue';
 import { useTheme } from '@/hooks/use-theme';
-
-const WARNING = '#B26A00';
-const DANGER = '#D93025';
-const SUCCESS = '#1E7F4F';
 
 export function OfflineQueueBanner() {
   const theme = useTheme();
@@ -47,6 +43,9 @@ export function OfflineQueueBanner() {
   }
 
   const isBusy = isRetrying || isDiscarding;
+  const hasPending = pendingCount > 0;
+  const toneColor = hasPending ? theme.warning : theme.danger;
+  const toneSoft = hasPending ? theme.warningSoft : theme.dangerSoft;
   const pendingMessage =
     pendingCount === 1
       ? 'Falta 1 punto por sincronizar. Se sincronizará automáticamente al conectarse a internet.'
@@ -128,28 +127,24 @@ export function OfflineQueueBanner() {
         styles.container,
         {
           backgroundColor: theme.backgroundElement,
-          borderColor: pendingCount > 0 ? WARNING : DANGER,
+          borderColor: toneColor,
         },
       ]}>
       <View style={styles.headerRow}>
-        <View
-          style={[
-            styles.icon,
-            { backgroundColor: pendingCount > 0 ? WARNING : DANGER },
-          ]}>
-          <ThemedText type="smallBold" style={styles.onAccent}>
-            {pendingCount > 0 ? '⟳' : '!'}
+        <View style={[styles.icon, { backgroundColor: toneSoft }]}>
+          <ThemedText type="smallBold" style={{ color: toneColor }}>
+            {hasPending ? '⟳' : '!'}
           </ThemedText>
         </View>
 
         <View style={styles.headerText}>
           <ThemedText type="smallBold">
-            {pendingCount > 0
+            {hasPending
               ? 'Marcaciones guardadas sin conexión'
               : 'Marcaciones con error de sincronización'}
           </ThemedText>
 
-          {pendingCount > 0 ? (
+          {hasPending ? (
             <ThemedText type="small" themeColor="textSecondary">
               {pendingMessage}
             </ThemedText>
@@ -157,26 +152,30 @@ export function OfflineQueueBanner() {
         </View>
 
         {isSyncing || isRetrying ? (
-          <ActivityIndicator color={WARNING} />
+          <ActivityIndicator color={theme.warning} />
         ) : (
           <View
             style={[
               styles.statusDot,
-              { backgroundColor: isOnline ? SUCCESS : WARNING },
+              { backgroundColor: isOnline ? theme.success : theme.warning },
             ]}
           />
         )}
       </View>
 
       {syncStatus ? (
-        <ThemedText type="small" style={styles.statusText}>
+        <ThemedText type="small" style={{ color: theme.warning }}>
           {syncStatus}
         </ThemedText>
       ) : null}
 
       {failedCount > 0 ? (
-        <View style={[styles.failedBox, { borderColor: DANGER }]}>
-          <ThemedText type="smallBold" style={styles.failedTitle}>
+        <View
+          style={[
+            styles.failedBox,
+            { borderColor: theme.danger, backgroundColor: theme.dangerSoft },
+          ]}>
+          <ThemedText type="smallBold" style={{ color: theme.danger }}>
             {failedCount === 1
               ? '1 marcación no se pudo sincronizar'
               : `${failedCount} marcaciones no se pudieron sincronizar`}
@@ -201,11 +200,12 @@ export function OfflineQueueBanner() {
           style={({ pressed }) => [
             styles.retryButton,
             {
-              borderColor: WARNING,
+              borderColor: theme.warning,
+              backgroundColor: theme.warningSoft,
               opacity: isBusy ? 0.55 : pressed ? 0.8 : 1,
             },
           ]}>
-          <ThemedText type="smallBold" style={styles.warningText}>
+          <ThemedText type="smallBold" style={{ color: theme.warning }}>
             {isRetrying ? 'Reintentando…' : 'Reintentar ahora'}
           </ThemedText>
         </Pressable>
@@ -222,8 +222,10 @@ export function OfflineQueueBanner() {
             styles.discardButton,
             { opacity: isBusy ? 0.55 : pressed ? 0.8 : 1 },
           ]}>
-          <ThemedText type="small" style={styles.dangerText}>
-            {isDiscarding ? 'Descartando…' : 'Descartar las marcaciones con error'}
+          <ThemedText type="small" style={{ color: theme.danger }}>
+            {isDiscarding
+              ? 'Descartando…'
+              : 'Descartar las marcaciones con error'}
           </ThemedText>
         </Pressable>
       ) : null}
@@ -234,7 +236,7 @@ export function OfflineQueueBanner() {
 const styles = StyleSheet.create({
   container: {
     borderWidth: 1,
-    borderRadius: Spacing.three,
+    borderRadius: Radii.lg,
     padding: Spacing.three,
     gap: Spacing.two,
   },
@@ -260,22 +262,16 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     marginTop: Spacing.two,
   },
-  statusText: {
-    color: WARNING,
-  },
   failedBox: {
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: Radii.sm,
     padding: Spacing.two,
     gap: Spacing.half,
-  },
-  failedTitle: {
-    color: DANGER,
   },
   retryButton: {
     minHeight: 44,
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.three,
@@ -284,14 +280,5 @@ const styles = StyleSheet.create({
     minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  warningText: {
-    color: WARNING,
-  },
-  dangerText: {
-    color: DANGER,
-  },
-  onAccent: {
-    color: '#FFFFFF',
   },
 });

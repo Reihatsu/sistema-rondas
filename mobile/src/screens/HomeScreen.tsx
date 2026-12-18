@@ -1,68 +1,118 @@
 /**
- * Pantalla principal del área autenticada.
+ * Pantalla de inicio del área autenticada.
  *
- * Muestra la cuenta activa y permite cerrar sesión; al hacerlo, el guard de
- * `AppNavigator` vuelve a la pantalla de login.
+ * Es un panel compacto y modular: saludo con acceso al perfil, actividad
+ * semanal de tareas para guardias, tarjeta de ronda (activa o para iniciar),
+ * empresas asignadas del resto de roles y accesos rápidos a los módulos. La
+ * cuenta y el cierre de sesión viven en la pestaña Perfil; los módulos nuevos
+ * se añaden como pestañas o tarjetas sin alargar esta pantalla.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+} from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { getErrorMessage } from '@/api/client';
 import { getActiveRound, startNewRound } from '@/api/rounds';
-import type { UserRole } from '@/api/types';
+import { Button } from '@/components/button';
 import { CompanyPicker } from '@/components/company-picker';
 import { OfflineQueueBanner } from '@/components/offline-queue-banner';
+import { StatusBadge } from '@/components/status-badge';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { WeeklyTaskChart } from '@/components/weekly-task-chart';
+import { POINT_TYPE_META, ROLE_LABELS } from '@/constants/labels';
+import { MaxContentWidth, Radii, Shadows, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/hooks/use-theme';
+import { useWeeklyTasks } from '@/hooks/use-weekly-tasks';
 
-const ROLE_LABELS: Record<UserRole, string> = {
-  ADMIN: 'Administrador',
-  SUPERVISOR: 'Supervisor',
-  COMPANY_USER: 'Usuario de empresa',
-  GUARD: 'Guardia',
-};
+type IoniconName = ComponentProps<typeof Ionicons>['name'];
 
-const DANGER_COLOR = '#D93025';
-const ACCENT = '#208AEF';
+interface QuickAction {
+  label: string;
+  caption: string;
+  icon: IoniconName;
+  onPress: () => void;
+}
 
-function InfoRow({ label, value }: { label: string; value: string }) {
+/** Saludo según la hora local del dispositivo. */
+function getGreeting(): string {
+  const hour = new Date().getHours();
+
+  if (hour < 12) {
+    return 'Buenos días';
+  }
+  if (hour < 20) {
+    return 'Buenas tardes';
+  }
+  return 'Buenas noches';
+}
+
+/** Iniciales del nombre para el avatar circular. */
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0]?.[0] ?? 'G';
+  const second = parts[1]?.[0] ?? '';
+
+  return `${first}${second}`.toUpperCase();
+}
+
+function QuickActionTile({ action }: { action: QuickAction }) {
+  const theme = useTheme();
+
   return (
-    <View style={styles.infoRow}>
-      <ThemedText type="small" themeColor="textSecondary">
-        {label}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      onPress={action.onPress}
+      style={({ pressed }) => [
+        styles.actionTile,
+        {
+          backgroundColor: pressed
+            ? theme.backgroundSelected
+            : theme.surfaceElevated,
+          borderColor: theme.border,
+        },
+        Shadows.card,
+      ]}>
+      <View style={[styles.actionIcon, { backgroundColor: theme.accentSoft }]}>
+        <Ionicons name={action.icon} size={20} color={theme.accentText} />
+      </View>
+      <ThemedText type="smallBold" numberOfLines={1}>
+        {action.label}
       </ThemedText>
-      <ThemedText type="smallBold" numberOfLines={1} style={styles.infoValue}>
-        {value}
+      <ThemedText type="caption" themeColor="textSecondary" numberOfLines={2}>
+        {action.caption}
       </ThemedText>
-    </View>
+    </Pressable>
   );
 }
 
 export default function HomeScreen() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const theme = useTheme();
   const router = useRouter();
-  const [isSigningOut, setIsSigningOut] = useState(false);
   const [isStartingRound, setIsStartingRound] = useState(false);
   const [hasActiveRound, setHasActiveRound] = useState(false);
-  const [selectedCompanyId, setSelectedCompanyId] = useState<number | null>(null);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<number | null>(
+    null,
+  );
 
   const displayName = user?.name ?? 'Guardia';
   const firstName = displayName.split(' ')[0];
-  const isGuard = user?.role === 'GUARD';
+  const role = user?.role;
+  const isGuard = role === 'GUARD';
+  const canCompleteTasks = role === 'ADMIN' || role === 'SUPERVISOR';
+  const weekly = useWeeklyTasks(isGuard);
 
   /** Empresas activas asignadas al usuario; una ronda usa solo una. */
   const companies = useMemo(
@@ -73,7 +123,10 @@ export default function HomeScreen() {
   // La selección debe apuntar siempre a una empresa vigente del usuario.
   useEffect(() => {
     setSelectedCompanyId((current) => {
-      if (current !== null && companies.some((company) => company.id === current)) {
+      if (
+        current !== null &&
+        companies.some((company) => company.id === current)
+      ) {
         return current;
       }
 
@@ -81,8 +134,8 @@ export default function HomeScreen() {
     });
   }, [companies]);
 
-  // Con una ronda abierta la empresa queda fijada por esa ronda: se bloquea el
-  // selector para evitar elegir una empresa que no corresponde.
+  // Con una ronda abierta la empresa queda fijada por esa ronda. Al volver a
+  // la pestaña se consulta de nuevo para reflejar si se completó o canceló.
   useFocusEffect(
     useCallback(() => {
       let isCurrent = true;
@@ -103,9 +156,6 @@ export default function HomeScreen() {
           const isOpen = Boolean(active && active.status !== 'CANCELLED');
           setHasActiveRound(isOpen);
 
-          // El selector bloqueado debe mostrar la empresa real de la ronda,
-          // aunque la app se haya reiniciado y la primera empresa asignada sea
-          // otra distinta.
           if (isOpen && active) {
             setSelectedCompanyId((current) =>
               companies.some((company) => company.id === active.company_id)
@@ -156,7 +206,7 @@ export default function HomeScreen() {
             {
               text: 'Ver mi ronda',
               onPress: () => {
-                router.push('/rondas');
+                router.navigate('/rondas');
               },
             },
           ],
@@ -167,13 +217,14 @@ export default function HomeScreen() {
       const created = await startNewRound(selectedCompanyId ?? undefined);
       const createdPointType =
         created.company?.point_type ??
-        companies.find((company) => company.id === created.company_id)?.point_type ??
+        companies.find((company) => company.id === created.company_id)
+          ?.point_type ??
         'QR';
 
       // NFC se lee de forma pasiva en la pantalla de la ronda: no se abre una
       // pantalla intermedia ni se muestra un botón para leer la etiqueta.
       if (createdPointType === 'NFC') {
-        router.push('/rondas');
+        router.navigate('/rondas');
         return;
       }
 
@@ -196,7 +247,7 @@ export default function HomeScreen() {
           {
             text: 'Ver mi ronda',
             onPress: () => {
-              router.push('/rondas');
+              router.navigate('/rondas');
             },
           },
         ]);
@@ -208,259 +259,277 @@ export default function HomeScreen() {
     }
   }
 
-  async function handleLogout() {
-    setIsSigningOut(true);
-
-    try {
-      await logout();
-    } finally {
-      setIsSigningOut(false);
+  const quickActions: QuickAction[] = useMemo(() => {
+    if (isGuard) {
+      return [
+        {
+          label: 'Mis tareas',
+          caption: 'Parte del día y pendientes',
+          icon: 'checkbox-outline',
+          onPress: () => {
+            router.navigate('/tareas');
+          },
+        },
+        {
+          label: 'Historial',
+          caption: 'Rondas anteriores',
+          icon: 'time-outline',
+          onPress: () => {
+            router.push('/historial' as Href);
+          },
+        },
+      ];
     }
-  }
+
+    return [
+      {
+        label: 'Tareas',
+        caption: 'Seguimiento diario',
+        icon: 'checkbox-outline',
+        onPress: () => {
+          router.navigate('/tareas');
+        },
+      },
+      {
+        label: 'Puntos',
+        caption: 'Ubicaciones y etiquetas NFC',
+        icon: 'location-outline',
+        onPress: () => {
+          router.navigate('/puntos' as Href);
+        },
+      },
+    ];
+  }, [isGuard, router]);
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}>
           <View style={styles.header}>
-            <ThemedText type="code" themeColor="textSecondary">
-              SISTEMA DE RONDAS
-            </ThemedText>
-            <ThemedText type="subtitle">Hola, {firstName}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              Sesión activa. Ya puede registrar sus rondas y checkpoints.
-            </ThemedText>
+            <View style={styles.headerText}>
+              <ThemedText type="small" themeColor="textSecondary">
+                {getGreeting()}
+              </ThemedText>
+              <ThemedText type="subtitle">Hola, {firstName}</ThemedText>
+              {user ? (
+                <ThemedText type="caption" themeColor="textSecondary">
+                  {ROLE_LABELS[user.role] ?? user.role}
+                </ThemedText>
+              ) : null}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Abrir mi perfil"
+              onPress={() => {
+                router.navigate('/perfil' as Href);
+              }}
+              style={({ pressed }) => [
+                styles.avatar,
+                {
+                  backgroundColor: theme.accentSoft,
+                  borderColor: theme.border,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}>
+              <ThemedText type="heading" style={{ color: theme.accentText }}>
+                {getInitials(displayName)}
+              </ThemedText>
+            </Pressable>
           </View>
 
           <OfflineQueueBanner />
 
           {isGuard ? (
-            <>
-              {companies.length > 1 ? (
-                <CompanyPicker
-                  companies={companies}
-                  selectedCompanyId={selectedCompanyId}
-                  onSelect={setSelectedCompanyId}
-                  disabled={isStartingRound || hasActiveRound}
-                  title={
-                    hasActiveRound
-                      ? 'Empresa fijada por la ronda activa'
-                      : 'Empresa de la ronda'
-                  }
-                />
-              ) : null}
+            <WeeklyTaskChart
+              stats={weekly.stats}
+              isLoading={weekly.isLoading}
+              isRefreshing={weekly.isRefreshing}
+              error={weekly.error}
+              onRetry={weekly.reload}
+            />
+          ) : null}
 
-              {hasActiveRound ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  Tiene una ronda en curso: la empresa queda fijada por esa ronda.
-                  Continúela desde «Mis Rondas» antes de iniciar otra.
-                </ThemedText>
-              ) : null}
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  hasActiveRound
-                    ? 'Ya tiene una ronda activa: continúela desde Mis Rondas'
-                    : companies.length === 0
-                      ? 'No puede iniciar una ronda sin empresas activas'
-                      : 'Iniciar una nueva ronda'
-                }
-                accessibilityState={{
-                  disabled:
-                    isStartingRound || companies.length === 0 || hasActiveRound,
-                  busy: isStartingRound,
-                }}
-                disabled={
-                  isStartingRound || companies.length === 0 || hasActiveRound
-                }
-                onPress={() => {
-                  void handleStartNewRound();
-                }}
-                style={({ pressed }) => [
-                  styles.primaryAction,
-                  {
-                    opacity:
-                      isStartingRound ||
-                      companies.length === 0 ||
+          {isGuard ? (
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: theme.surfaceElevated,
+                  borderColor: theme.border,
+                },
+                Shadows.card,
+              ]}>
+              <View style={styles.cardHeader}>
+                <View
+                  style={[
+                    styles.cardIcon,
+                    {
+                      backgroundColor: hasActiveRound
+                        ? theme.infoSoft
+                        : theme.accentSoft,
+                    },
+                  ]}>
+                  <Ionicons
+                    name={
                       hasActiveRound
-                        ? 0.7
-                        : pressed
-                          ? 0.85
-                          : 1,
-                  },
-                ]}>
-                <View style={styles.primaryActionBody}>
-                  <ThemedText type="smallBold" style={styles.primaryActionTitle}>
-                    Iniciar Nueva Ronda
+                        ? 'timer-outline'
+                        : 'shield-checkmark-outline'
+                    }
+                    size={20}
+                    color={hasActiveRound ? theme.info : theme.accentText}
+                  />
+                </View>
+                <View style={styles.cardTitleGroup}>
+                  <ThemedText type="heading">
+                    {hasActiveRound ? 'Ronda en curso' : 'Nueva ronda'}
                   </ThemedText>
-                  <ThemedText type="small" style={styles.primaryActionSubtitle}>
-                    Cree una ronda y comience a escanear los checkpoints activos
-                    de la empresa seleccionada.
+                  <ThemedText type="caption" themeColor="textSecondary">
+                    {hasActiveRound
+                      ? 'Tiene una ronda abierta. Continúela para registrar sus checkpoints.'
+                      : 'Inicie una ronda y escanee los checkpoints de su empresa.'}
                   </ThemedText>
                 </View>
-                {isStartingRound ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <ThemedText style={styles.primaryActionArrow}>›</ThemedText>
-                )}
-              </Pressable>
+                {hasActiveRound ? (
+                  <StatusBadge tone="info" label="Activa" />
+                ) : null}
+              </View>
+
+              {hasActiveRound ? (
+                <Button
+                  variant="primary"
+                  label="Ver mi ronda"
+                  onPress={() => {
+                    router.navigate('/rondas');
+                  }}
+                />
+              ) : (
+                <>
+                  {companies.length > 1 ? (
+                    <CompanyPicker
+                      companies={companies}
+                      selectedCompanyId={selectedCompanyId}
+                      onSelect={setSelectedCompanyId}
+                      disabled={isStartingRound}
+                      title="Empresa de la ronda"
+                    />
+                  ) : companies.length === 1 ? (
+                    <View style={styles.companyRow}>
+                      <ThemedText type="caption" themeColor="textSecondary">
+                        Empresa
+                      </ThemedText>
+                      <ThemedText
+                        type="smallBold"
+                        numberOfLines={1}
+                        style={styles.companyName}>
+                        {companies[0]?.name}
+                      </ThemedText>
+                    </View>
+                  ) : (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      No tiene empresas activas asignadas. Solicite al
+                      administrador que le asigne una empresa con puntos de
+                      control para poder iniciar rondas.
+                    </ThemedText>
+                  )}
+                  <Button
+                    variant="primary"
+                    label="Iniciar nueva ronda"
+                    loading={isStartingRound}
+                    disabled={isStartingRound || companies.length === 0}
+                    onPress={() => {
+                      void handleStartNewRound();
+                    }}
+                  />
+                </>
+              )}
+            </View>
+          ) : (
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: theme.surfaceElevated,
+                  borderColor: theme.border,
+                },
+                Shadows.card,
+              ]}>
+              <View style={styles.cardHeader}>
+                <View
+                  style={[
+                    styles.cardIcon,
+                    { backgroundColor: theme.accentSoft },
+                  ]}>
+                  <Ionicons
+                    name="business-outline"
+                    size={20}
+                    color={theme.accentText}
+                  />
+                </View>
+                <View style={styles.cardTitleGroup}>
+                  <ThemedText type="heading">Empresas asignadas</ThemedText>
+                  <ThemedText type="caption" themeColor="textSecondary">
+                    {canCompleteTasks
+                      ? 'Consulte el parte diario y complete las tareas pendientes.'
+                      : 'Consulte el cumplimiento de las tareas de sus empresas.'}
+                  </ThemedText>
+                </View>
+              </View>
 
               {companies.length === 0 ? (
                 <ThemedText type="small" themeColor="textSecondary">
-                  No tiene empresas activas asignadas. Solicite al administrador que
-                  le asigne una empresa con puntos de control para poder iniciar rondas.
+                  No tiene empresas activas asignadas. Solicite al administrador
+                  que le asigne una empresa.
                 </ThemedText>
-              ) : null}
+              ) : (
+                <View style={styles.companyList}>
+                  {companies.map((company) => {
+                    const pointMeta = POINT_TYPE_META[company.point_type];
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Abrir mi ronda activa"
-                onPress={() => {
-                  router.push('/rondas');
-                }}
-                style={({ pressed }) => [
-                  styles.secondaryAction,
-                  {
-                    borderColor: theme.backgroundSelected,
-                    opacity: pressed ? 0.85 : 1,
-                  },
-                ]}>
-                <View style={styles.primaryActionBody}>
-                  <ThemedText type="smallBold">Mi ronda activa</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Consulte el cronómetro, pause o reanude la ronda y registre
-                    sus checkpoints con QR o NFC.
-                  </ThemedText>
+                    return (
+                      <View
+                        key={company.id}
+                        style={[
+                          styles.companyListRow,
+                          {
+                            borderColor: theme.border,
+                            backgroundColor: theme.backgroundElement,
+                          },
+                        ]}>
+                        <ThemedText
+                          type="smallBold"
+                          numberOfLines={1}
+                          style={styles.companyName}>
+                          {company.name}
+                        </ThemedText>
+                        <StatusBadge
+                          tone={pointMeta?.tone ?? 'info'}
+                          label={pointMeta?.shortLabel ?? company.point_type}
+                        />
+                      </View>
+                    );
+                  })}
                 </View>
-                <ThemedText style={styles.secondaryActionArrow}>›</ThemedText>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Abrir el historial de rondas"
-                onPress={() => {
-                  router.push('/historial' as Href);
-                }}
-                style={({ pressed }) => [
-                  styles.secondaryAction,
-                  {
-                    borderColor: theme.backgroundSelected,
-                    opacity: pressed ? 0.85 : 1,
-                  },
-                ]}>
-                <View style={styles.primaryActionBody}>
-                  <ThemedText type="smallBold">Historial de rondas</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Revise sus rondas completadas o canceladas y continúe una ronda
-                    pausada donde la dejó.
-                  </ThemedText>
-                </View>
-                <ThemedText style={styles.secondaryActionArrow}>›</ThemedText>
-              </Pressable>
-            </>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Abrir puntos de control"
-              onPress={() => {
-                router.push('/puntos' as Href);
-              }}
-              style={({ pressed }) => [
-                styles.secondaryAction,
-                {
-                  borderColor: theme.backgroundSelected,
-                  opacity: pressed ? 0.85 : 1,
-                },
-              ]}>
-              <View style={styles.primaryActionBody}>
-                <ThemedText type="smallBold">Puntos de control</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Consulte la ubicación y el UID NFC de los puntos de sus
-                  empresas para mantenerlos actualizados.
-                </ThemedText>
-              </View>
-              <ThemedText style={styles.secondaryActionArrow}>›</ThemedText>
-            </Pressable>
+              )}
+            </View>
           )}
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Abrir las tareas de vigilancia del día"
-            onPress={() => {
-              router.push('/tareas' as Href);
-            }}
-            style={({ pressed }) => [
-              styles.secondaryAction,
-              {
-                borderColor: theme.backgroundSelected,
-                opacity: pressed ? 0.85 : 1,
-              },
-            ]}>
-            <View style={styles.primaryActionBody}>
-              <ThemedText type="smallBold">Tareas de vigilancia</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                Consulte el parte del día, marque las tareas cumplidas y revise
-                las que quedaron sin completar.
-              </ThemedText>
-            </View>
-            <ThemedText style={styles.secondaryActionArrow}>›</ThemedText>
-          </Pressable>
-
-          <ThemedView type="backgroundElement" style={styles.card}>
-            <ThemedText type="smallBold">Cuenta</ThemedText>
-            <InfoRow label="Nombre" value={displayName} />
-            <InfoRow label="Correo" value={user?.email ?? 'Sin datos del usuario'} />
-            <InfoRow
-              label="Rol"
-              value={user ? (ROLE_LABELS[user.role] ?? user.role) : 'No disponible'}
-            />
-            {user?.companies && user.companies.length > 0 && (
-              <InfoRow
-                label="Empresa"
-                value={user.companies.map((company) => company.name).join(', ')}
-              />
-            )}
-          </ThemedView>
-
-          <ThemedView type="backgroundElement" style={styles.card}>
-            <ThemedText type="smallBold">Sesión protegida</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              El token JWT se guarda en el dispositivo y se envía automáticamente en cada
-              petición a la API.
+          <View style={styles.section}>
+            <ThemedText type="label" themeColor="textSecondary">
+              ACCESOS RÁPIDOS
             </ThemedText>
-          </ThemedView>
+            <View style={styles.actionsGrid}>
+              {quickActions.map((action) => (
+                <QuickActionTile key={action.label} action={action} />
+              ))}
+            </View>
+          </View>
 
-          <View style={styles.spacer} />
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Cerrar sesión"
-            accessibilityState={{ disabled: isSigningOut, busy: isSigningOut }}
-            disabled={isSigningOut}
-            onPress={() => {
-              void handleLogout();
-            }}
-            style={({ pressed }) => [
-              styles.logoutButton,
-              {
-                borderColor: theme.backgroundSelected,
-                backgroundColor: theme.backgroundElement,
-                opacity: isSigningOut ? 0.6 : pressed ? 0.8 : 1,
-              },
-            ]}>
-            {isSigningOut ? (
-              <ActivityIndicator color={DANGER_COLOR} />
-            ) : (
-              <ThemedText type="smallBold" style={styles.logoutLabel}>
-                Cerrar sesión
-              </ThemedText>
-            )}
-          </Pressable>
-
-          <ThemedText type="small" themeColor="textSecondary" style={styles.footer}>
+          <ThemedText
+            type="caption"
+            themeColor="muted"
+            style={styles.footer}>
             Sistema de Rondas · Cliente móvil
           </ThemedText>
         </ScrollView>
@@ -483,84 +552,101 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.five,
-    paddingBottom: Spacing.four,
+    paddingTop: Spacing.four,
+    paddingBottom: Spacing.five,
     gap: Spacing.three,
   },
   header: {
-    gap: Spacing.two,
-    paddingBottom: Spacing.two,
-  },
-  primaryAction: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.three,
-    backgroundColor: ACCENT,
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
   },
-  primaryActionBody: {
+  headerText: {
     flex: 1,
     gap: Spacing.half,
   },
-  primaryActionTitle: {
-    color: '#FFFFFF',
-    fontSize: 16,
+  avatar: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  primaryActionSubtitle: {
-    color: 'rgba(255, 255, 255, 0.85)',
+  card: {
+    borderWidth: 1,
+    borderRadius: Radii.xl,
+    padding: Spacing.three,
+    gap: Spacing.three,
   },
-  primaryActionArrow: {
-    color: '#FFFFFF',
-    fontSize: 28,
-    lineHeight: 32,
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
-  secondaryAction: {
+  cardIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cardTitleGroup: {
+    flex: 1,
+    gap: 2,
+  },
+  companyRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: Spacing.three,
+    gap: Spacing.two,
+  },
+  companyName: {
+    flexShrink: 1,
+  },
+  companyList: {
+    gap: Spacing.two,
+  },
+  companyListRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
     borderWidth: 1,
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
+    borderRadius: Radii.md,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+    minHeight: 44,
   },
-  secondaryActionArrow: {
-    color: ACCENT,
-    fontSize: 28,
-    lineHeight: 32,
+  section: {
+    gap: Spacing.two,
   },
-  card: {
-    borderRadius: Spacing.three,
+  actionsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.three,
+  },
+  actionTile: {
+    flexGrow: 1,
+    flexBasis: '46%',
+    minHeight: 104,
+    borderWidth: 1,
+    borderRadius: Radii.xl,
     padding: Spacing.three,
     gap: Spacing.two,
   },
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: Spacing.three,
-  },
-  infoValue: {
-    flexShrink: 1,
-    textAlign: 'right',
-  },
-  spacer: {
-    flex: 1,
-    minHeight: Spacing.five,
-  },
-  logoutButton: {
-    borderWidth: 1,
-    borderRadius: Spacing.three,
-    paddingVertical: Spacing.three,
+  actionIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
-  },
-  logoutLabel: {
-    color: DANGER_COLOR,
   },
   footer: {
     textAlign: 'center',
+    paddingTop: Spacing.two,
   },
 });
+
+
